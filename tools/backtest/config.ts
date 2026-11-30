@@ -1,8 +1,15 @@
+import {REGIONS,type RegionId} from '../../src/shared/regions';
+import {DEFAULT_ETAS_PARAMS,type EtasParams} from '../../src/shared/etas';
+import {RATE_RADIUS_KM} from '../../src/shared/features';
+function coverage(id:RegionId) {
+  return {region:{id,name:REGIONS[id].name,is_global:id==='global'},bbox:REGIONS[id].bbox};
+}
 // Backtest configuration for earthquake nowcasting model training
 // This config uses SE Asia (Malaysia + Indonesia) as the primary region
 // with global fallback capabilities
 
 export interface BacktestConfig {
+  region:{id:RegionId;name:string;is_global:boolean};
   // Region definition
   bbox: [number, number, number, number];  // [minLon, minLat, maxLon, maxLat]
   cellDeg: number;                         // Grid cell size in degrees
@@ -26,23 +33,13 @@ export interface BacktestConfig {
   weather_window_hours: number;            // +/- window for weather anomalies
 
   // ETAS kernel parameters
-  etas: {
-    K: number;
-    alpha: number;
-    p: number;
-    c: number;
-    q: number;
-    d: number;
-    M0: number;
-    timeWindowDays: number;
-    radiusKm: number;
-  };
+  etas: EtasParams;
 }
 
 // Default configuration: SE Asia (Malaysia + Indonesia)
 export const DEFAULT_CONFIG: BacktestConfig = {
   // Region: Malaysia + Indonesia
-  bbox: [95, -12, 141, 7],  // [minLon, minLat, maxLon, maxLat]
+  ...coverage('southeast_asia'),
   cellDeg: 0.25,
 
   // Labels
@@ -59,29 +56,19 @@ export const DEFAULT_CONFIG: BacktestConfig = {
 
   // Features
   rate_windows_days: [7, 30, 90],
-  rate_radius_km: 100,
+  rate_radius_km: RATE_RADIUS_KM,
   include_weather: true,    // Optional; drop if no lift
   weather_window_hours: 24, // +/- window to compute anomalies
 
   // ETAS kernel (for feature + aftershock ring)
-  etas: {
-    K: 0.02,
-    alpha: 1.1,
-    p: 1.2,
-    c: 0.01,
-    q: 1.5,
-    d: 10.0,
-    M0: 3.0,
-    timeWindowDays: 90,
-    radiusKm: 300
-  }
+  etas: DEFAULT_ETAS_PARAMS,
 };
 
 // Preset configurations for different use cases
 export const PRESETS: Record<string, BacktestConfig> = {
   global: {
     ...DEFAULT_CONFIG,
-    bbox: [-180, -90, 180, 90],
+    ...coverage('global'),
     cellDeg: 0.5,
     M0_label: 4.5,
     horizons: [7],
@@ -92,7 +79,7 @@ export const PRESETS: Record<string, BacktestConfig> = {
 
   southeast_asia: {
     ...DEFAULT_CONFIG,
-    bbox: [95, -12, 141, 7],
+    ...coverage('southeast_asia'),
     cellDeg: 0.25,
     M0_label: 4.5,
     horizons: [1, 3, 7],
@@ -102,7 +89,7 @@ export const PRESETS: Record<string, BacktestConfig> = {
 
   california: {
     ...DEFAULT_CONFIG,
-    bbox: [-125, 32, -114, 42],
+    ...coverage('california'),
     cellDeg: 0.25,
     M0_label: 3.5,
     horizons: [1, 3, 7],
@@ -112,7 +99,7 @@ export const PRESETS: Record<string, BacktestConfig> = {
 
   japan: {
     ...DEFAULT_CONFIG,
-    bbox: [128, 30, 146, 46],
+    ...coverage('japan'),
     cellDeg: 0.25,
     M0_label: 3.5,
     horizons: [1, 3, 7],
@@ -122,7 +109,7 @@ export const PRESETS: Record<string, BacktestConfig> = {
 
   new_zealand: {
     ...DEFAULT_CONFIG,
-    bbox: [165, -48, 180, -34],
+    ...coverage('new_zealand'),
     cellDeg: 0.25,
     M0_label: 3.5,
     horizons: [1, 3, 7],
@@ -133,7 +120,7 @@ export const PRESETS: Record<string, BacktestConfig> = {
   // Pacific Ring of Fire (extended)
   ring_of_fire: {
     ...DEFAULT_CONFIG,
-    bbox: [120, -50, -60, 60],
+    ...coverage('ring_of_fire'),
     cellDeg: 0.5,
     M0_label: 4.5,
     horizons: [7],

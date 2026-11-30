@@ -14,98 +14,26 @@
  * Educational use only. NOT a certified forecasting system.
  */
 
+import {fetchUSGSDataChunked} from '../../src/shared/catalog';
+import {PredictModelSchema, ModelEvalSchema} from '../../src/shared/schemas';
+import {gridCenters} from '../../src/shared/grid';
+import {extractCellFeatures,type CellFeatureVector} from '../../src/shared/features';
+import {applyCalibration,predict,sigmoid,type LogisticModel} from '../../src/shared/scoring';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DEFAULT_CONFIG, BacktestConfig } from './config';
-import { QuakeEvent, etasIntensity, haversineKm, DEFAULT_ETAS_PARAMS } from '../../src/server/lib/etas';
+import { DEFAULT_CONFIG, PRESETS, BacktestConfig } from './config';
+import { QuakeEvent, haversineKm, DAY_MS } from '../../src/server/lib/etas';
 
 // ============================================================================
 // Configuration
 // ============================================================================
 
-const CONFIG: BacktestConfig = DEFAULT_CONFIG;
-const OUTPUT_DIR = path.join(process.cwd(), 'public', 'models');
-
-// ============================================================================
-// Data Fetching
-// ============================================================================
-
-interface USGSQuery {
-  starttime: string;
-  endtime: string;
-  minmagnitude: number;
-  minlatitude?: number;
-  maxlatitude?: number;
-  minlongitude?: number;
-  maxlongitude?: number;
-}
-
-async function fetchUSGSData(query: USGSQuery): Promise<QuakeEvent[]> {
-  const baseUrl = 'https://earthquake.usgs.gov/fdsnws/event/1/query';
-  const params = new URLSearchParams({
-    format: 'geojson',
-    orderby: 'time-asc',
-    ...Object.fromEntries(
-      Object.entries(query).map(([k, v]) => [k, String(v)])
-    ),
-  });
-
-  console.log(`Fetching USGS data: ${query.starttime} to ${query.endtime}`);
-  const response = await fetch(`${baseUrl}?${params.toString()}`);
-  
-  if (!response.ok) {
-    throw new Error(`USGS API error: ${response.status} ${response.statusText}`);
-  }
-
-  const geojson = await response.json();
-  const features = geojson.features || [];
-  
-  const events: QuakeEvent[] = features
-    .map((f: any) => {
-      const coords = f.geometry?.coordinates || [];
-      return {
-        t: f.properties.time,
-        lat: coords[1],
-        lon: coords[0],
-        mag: f.properties.mag,
-      };
-    })
-    .filter((e: QuakeEvent) => 
-      isFinite(e.t) && isFinite(e.lat) && isFinite(e.lon) && isFinite(e.mag)
-    );
-
-  console.log(`  → Fetched ${events.length} events`);
-  return events;
-}
-
-// ============================================================================
-// Feature Extraction
-// ============================================================================
-
-interface CellFeatures {
-  lat: number;
-  lon: number;
-  time: number;
-  
-  // Seismicity rates
-  rate_7: number;   // events/day in last 7 days within radius
-  rate_30: number;  // events/day in last 30 days
-  rate_90: number;  // events/day in last 90 days
-  
-  // Magnitude features
-  maxMag_7: number;   // max magnitude in last 7 days
-  maxMag_30: number;  // max magnitude in last 30 days
-  maxMag_90: number;  // max magnitude in last 90 days
-  
-  // Temporal features
-  time_since_last: number;  // days since last M≥M0 event within radius
-  
-  // ETAS intensity
-  etas: number;  // λ from ETAS kernel
-  
-  // Label (target)
-  label: number;  // 1 if M≥M0 event within horizon, 0 otherwise
-}
+const args = new URLSearchParams(process.argv.slice(2).map(arg => arg.replace(/^--/, '')).join('&'));
+const preset = args.get('preset') ?? DEFAULT_CONFIG.region.id;
+if (!Object.prototype.hasOwnProperty.call(PRESETS,preset)) throw new Error('Unknown preset '+preset);
+const CONFIG = PRESETS[preset];
+const OUTPUT_DIR = path.resolve(args.get('output-dir') ?? 'public/models');
+type CellFeatures = CellFeatureVector & {lat:number;lon:number;time:number;label:number};
 
 function extractFeatures(
   lat: number,
@@ -115,86 +43,15 @@ function extractFeatures(
   config: BacktestConfig,
   horizon: number
 ): CellFeatures {
-  const radiusKm = config.rate_radius_km;
-  const timeMs = time;
-  
-  // Filter events before this time
-  const pastEvents = allEvents.filter(e => e.t < timeMs);
-  
-  // Filter events within radius
-  const nearbyEvents = pastEvents.filter(e => 
-    haversineKm(lat, lon, e.lat, e.lon) <= radiusKm
-  );
-  
-  // Calculate rates for different windows
-  const rate7 = nearbyEvents.filter(e => timeMs - e.t <= 7 * 86400000).length / 7;
-  const rate30 = nearbyEvents.filter(e => timeMs - e.t <= 30 * 86400000).length / 30;
-  const rate90 = nearbyEvents.filter(e => timeMs - e.t <= 90 * 86400000).length / 90;
-  
-  // Calculate max magnitudes
-  const events7 = nearbyEvents.filter(e => timeMs - e.t <= 7 * 86400000);
-  const events30 = nearbyEvents.filter(e => timeMs - e.t <= 30 * 86400000);
-  const events90 = nearbyEvents.filter(e => timeMs - e.t <= 90 * 86400000);
-  
-  const maxMag7 = events7.length > 0 ? Math.max(...events7.map(e => e.mag)) : 0;
-  const maxMag30 = events30.length > 0 ? Math.max(...events30.map(e => e.mag)) : 0;
-  const maxMag90 = events90.length > 0 ? Math.max(...events90.map(e => e.mag)) : 0;
-  
-  // Time since last significant event
-  const significantEvents = nearbyEvents.filter(e => e.mag >= config.M0_label);
-  const timeSinceLast = significantEvents.length > 0
-    ? (timeMs - Math.max(...significantEvents.map(e => e.t))) / 86400000
-    : 999;  // Large value if no recent events
-  
-  // ETAS intensity
-  const etas = etasIntensity(pastEvents, timeMs, lat, lon, config.etas);
-  
-  // Label: check if any M≥M0 event occurs within horizon
-  const futureEvents = allEvents.filter(e => 
-    e.t >= timeMs && 
-    e.t < timeMs + horizon * 86400000 &&
-    e.mag >= config.M0_label &&
-    haversineKm(lat, lon, e.lat, e.lon) <= radiusKm
-  );
-  const label = futureEvents.length > 0 ? 1 : 0;
-  
-  return {
-    lat,
-    lon,
-    time,
-    rate_7: rate7,
-    rate_30: rate30,
-    rate_90: rate90,
-    maxMag_7: maxMag7,
-    maxMag_30: maxMag30,
-    maxMag_90: maxMag90,
-    time_since_last: Math.min(timeSinceLast, 999),
-    etas,
-    label,
-  };
+  const label = allEvents.some(e => e.t >= time && e.t < time+horizon*DAY_MS &&
+    e.mag >= config.M0_label && haversineKm(lat,lon,e.lat,e.lon)<=config.rate_radius_km);
+  const features = extractCellFeatures(lat,lon,time,allEvents,{M0:config.M0_label,rateRadiusKm:config.rate_radius_km,etasParams:config.etas});
+  return {lat,lon,time,label:Number(label),...features};
 }
 
 // ============================================================================
 // Logistic Regression (L2 regularized)
 // ============================================================================
-
-interface LogisticModel {
-  intercept: number;
-  coeffs: Record<string, number>;
-  featureNames: string[];
-}
-
-function sigmoid(z: number): number {
-  return 1 / (1 + Math.exp(-Math.max(-50, Math.min(50, z))));
-}
-
-function predict(features: Record<string, number>, model: LogisticModel): number {
-  let z = model.intercept;
-  for (const name of model.featureNames) {
-    z += (features[name] || 0) * (model.coeffs[name] || 0);
-  }
-  return sigmoid(z);
-}
 
 function trainLogisticRegression(
   samples: CellFeatures[],
@@ -337,12 +194,6 @@ function plattScaling(predictions: number[], labels: number[]): CalibrationParam
   return { A, B };
 }
 
-function applyCalibration(p: number, cal: CalibrationParams): number {
-  const pSafe = Math.max(1e-10, Math.min(1 - 1e-10, p));
-  const logitP = Math.log(pSafe / (1 - pSafe));
-  return sigmoid(cal.A * logitP + cal.B);
-}
-
 // ============================================================================
 // Evaluation Metrics
 // ============================================================================
@@ -377,7 +228,7 @@ function computeBrier(predictions: number[], labels: number[]): number {
 }
 
 function computeReliability(predictions: number[], labels: number[], nBins: number = 10): any[] {
-  const bins: { predMean: number; obsMean: number; count: number }[] = [];
+  const bins = [];
   
   for (let b = 0; b < nBins; b++) {
     const low = b / nBins;
@@ -385,12 +236,12 @@ function computeReliability(predictions: number[], labels: number[], nBins: numb
     
     const inBin = predictions
       .map((p, i) => ({ p, y: labels[i] }))
-      .filter(pair => pair.p >= low && pair.p < high);
+      .filter(pair => pair.p >= low && (pair.p < high || b===nBins-1));
     
     if (inBin.length > 0) {
       const predMean = inBin.reduce((sum, x) => sum + x.p, 0) / inBin.length;
       const obsMean = inBin.reduce((sum, x) => sum + x.y, 0) / inBin.length;
-      bins.push({ predMean, obsMean, count: inBin.length });
+      bins.push({bin:b+1, mean_prob:predMean, observed_rate:obsMean, count: inBin.length });
     }
   }
   
@@ -400,24 +251,6 @@ function computeReliability(predictions: number[], labels: number[], nBins: numb
 // ============================================================================
 // Grid Generation
 // ============================================================================
-
-function generateGrid(config: BacktestConfig): { lat: number; lon: number }[] {
-  const [minLon, minLat, maxLon, maxLat] = config.bbox;
-  const cells: { lat: number; lon: number }[] = [];
-  
-  const rows = Math.ceil((maxLat - minLat) / config.cellDeg);
-  const cols = Math.ceil((maxLon - minLon) / config.cellDeg);
-  
-  for (let i = 0; i < rows; i++) {
-    const lat = minLat + (i + 0.5) * config.cellDeg;
-    for (let j = 0; j < cols; j++) {
-      const lon = minLon + (j + 0.5) * config.cellDeg;
-      cells.push({ lat, lon });
-    }
-  }
-  
-  return cells;
-}
 
 // ============================================================================
 // Main Training Pipeline
@@ -437,10 +270,10 @@ async function main() {
     ? new Date(endDate.getTime() - 365 * 86400000)
     : new Date(CONFIG.train_start);
   
-  const allEvents = await fetchUSGSData({
+  const allEvents = await fetchUSGSDataChunked({
     starttime: startDate.toISOString().split('T')[0],
     endtime: endDate.toISOString().split('T')[0],
-    minmagnitude: Math.max(CONFIG.Mc_min - 1, 2.5),  // Fetch slightly below threshold
+    minmagnitude: CONFIG.Mc_min,  // Fetch slightly below threshold
     minlatitude: CONFIG.bbox[1],
     maxlatitude: CONFIG.bbox[3],
     minlongitude: CONFIG.bbox[0],
@@ -451,7 +284,7 @@ async function main() {
   
   // 2. Generate grid
   console.log('Step 2: Generating spatial grid...\n');
-  const gridCells = generateGrid(CONFIG);
+  const gridCells = gridCenters(CONFIG.bbox,CONFIG.cellDeg);
   console.log(`✓ Generated ${gridCells.length} grid cells (${CONFIG.cellDeg}° resolution)\n`);
   
   // 3. Extract features for each horizon
@@ -495,8 +328,12 @@ async function main() {
   console.log('Step 4: Splitting data (temporal validation)...\n');
   
   const splitTime = trainEnd - 180 * 86400000;  // Last 6 months for validation
-  const trainSamples = samples.filter(s => s.time < splitTime);
-  const valSamples = samples.filter(s => s.time >= splitTime);
+  const trainSamples = samples.filter(s => s.time+horizon*DAY_MS < splitTime);
+  const calibrationEnd = splitTime + 90*DAY_MS;
+  const calSamples = samples.filter(s=>s.time >= splitTime && s.time+horizon*DAY_MS < calibrationEnd);
+  const valSamples = samples.filter(s=>s.time >= calibrationEnd);
+  if (!calSamples.length || !valSamples.length || !trainSamples.some(s=>s.label) || !trainSamples.some(s=>!s.label))
+    throw new Error('Insufficient catalog samples to train and evaluate');
   
   console.log(`✓ Train: ${trainSamples.length} samples, Validation: ${valSamples.length} samples\n`);
   
@@ -529,7 +366,7 @@ async function main() {
   // 7. Calibrate probabilities
   console.log('Step 7: Calibrating probabilities (Platt scaling)...\n');
   
-  const calibration = plattScaling(valPreds, valLabels);
+  const calibration = plattScaling(calSamples.map(s=>predict(s, model)),calSamples.map(s=>s.label));
   console.log(`✓ Calibration parameters: A=${calibration.A.toFixed(4)}, B=${calibration.B.toFixed(4)}\n`);
   
   const valPredsCal = valPreds.map(p => applyCalibration(p, calibration));
@@ -556,7 +393,8 @@ async function main() {
   
   // Save model
   const modelOutput = {
-    version: '1.0.0',
+    version: '2.0.0',
+    region:CONFIG.region,
     trained: new Date().toISOString(),
     config: {
       bbox: CONFIG.bbox,
@@ -578,29 +416,21 @@ async function main() {
   };
   
   const modelPath = path.join(OUTPUT_DIR, 'nowcast.json');
-  fs.writeFileSync(modelPath, JSON.stringify(modelOutput, null, 2));
+  const artifact = PredictModelSchema.parse(modelOutput);
   console.log(`✓ Model saved to: ${modelPath}\n`);
   
   // Save evaluation
+  const tp=valLabels.filter((y,i)=>y===1 && valPredsCal[i]>=0.5).length;
+  const precision=tp / (valPredsCal.filter(p=>p>=0.5).length || 1);
+  const recall=tp / (valLabels.filter(Boolean).length || 1);
   const evalOutput = {
-    version: '1.0.0',
-    evaluated: new Date().toISOString(),
-    dataset: {
-      train_samples: trainSamples.length,
-      val_samples: valSamples.length,
-      positive_rate: positives / samples.length,
-    },
-    metrics: {
-      raw: {
-        auc: aucRaw,
-        brier: brierRaw,
-      },
-      calibrated: {
-        auc: aucCal,
-        brier: brierCal,
-      },
-    },
-    reliability: reliability,
+    version:artifact.version,evaluation_date:artifact.trained,region:CONFIG.region,
+    training_info:{total_samples:samples.length,positive_samples:positives,negative_samples:samples.length-positives,
+      training_period:new Date(trainStart).toISOString()+' to '+new Date(splitTime).toISOString(),
+      validation_period:new Date(calibrationEnd).toISOString()+' to '+new Date(trainEnd).toISOString()},
+    metrics:{auc:aucCal,brier_score:brierCal,raw_auc:aucRaw,raw_brier_score:brierRaw,precision,recall,
+      f1_score:precision+recall ? 2*precision*recall/(precision+recall) : 0},
+    calibration:{reliability_bins:reliability},
     feature_importance: model.featureNames.map(name => ({
       name,
       coeff: model.coeffs[name],
@@ -608,7 +438,9 @@ async function main() {
   };
   
   const evalPath = path.join(OUTPUT_DIR, 'nowcast_eval.json');
-  fs.writeFileSync(evalPath, JSON.stringify(evalOutput, null, 2));
+  const evaluation=ModelEvalSchema.parse(evalOutput);
+  fs.writeFileSync(modelPath,JSON.stringify(artifact,null,2));
+  fs.writeFileSync(evalPath,JSON.stringify(evaluation,null,2));
   console.log(`✓ Evaluation saved to: ${evalPath}\n`);
   
   console.log('════════════════════════════════════════');

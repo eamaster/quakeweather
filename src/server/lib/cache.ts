@@ -1,76 +1,76 @@
-// import { createCacheKey } from './utils';
-
-export interface CacheOptions {
-  ttl: number; // seconds
-  staleWhileRevalidate?: number; // seconds
-}
-
-export class CacheManager {
-  private memoryCache: Map<string, { data: any; timestamp: number; etag?: string }> = new Map();
-
-  constructor(private cacheApi?: Cache) {}
-
-  async get<T>(key: string): Promise<T | null> {
-    // Try memory cache first
-    const cached = this.memoryCache.get(key);
-    if (cached) {
-      return cached.data as T;
-    }
-
-    // Try Cache API
-    if (this.cacheApi) {
-      const response = await this.cacheApi.match(key);
-      if (response) {
-        const data = await response.json();
-        return data as T;
-      }
-    }
-
-    return null;
-  }
-
-  async set<T>(key: string, data: T, options: CacheOptions, etag?: string): Promise<void> {
-    // Store in memory cache
-    this.memoryCache.set(key, { data, timestamp: Date.now(), etag });
-
-    // Store in Cache API
-    if (this.cacheApi) {
-      const response = new Response(JSON.stringify(data), {
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': `max-age=${options.ttl}${
-            options.staleWhileRevalidate ? `, stale-while-revalidate=${options.staleWhileRevalidate}` : ''
-          }`,
-          ...(etag ? { ETag: etag } : {}),
-        },
-      });
-      await this.cacheApi.put(key, response);
-    }
-
-    // Clean old entries from memory cache (keep last 100)
-    if (this.memoryCache.size > 100) {
-      const oldestKey = this.memoryCache.keys().next().value;
-      if (oldestKey) {
-        this.memoryCache.delete(oldestKey);
-      }
-    }
-  }
-
-  async getEtag(key: string): Promise<string | null> {
-    const cached = this.memoryCache.get(key);
-    return cached?.etag || null;
-  }
-
-  isStale(key: string, maxAge: number): boolean {
-    const cached = this.memoryCache.get(key);
-    if (!cached) return true;
-    return Date.now() - cached.timestamp > maxAge * 1000;
-  }
-}
-
+import type { Env } from './types';
+type Entry = { data: unknown; expires: number; etag?: string };
+const memory = new Map<string, Entry>();
+const MAX_ENTRIES = 200;
 export const cacheOptions = {
   quakes: { ttl: 90, staleWhileRevalidate: 60 },
-  weather: { ttl: 600 }, // 10 minutes
-  insight: { ttl: 300 }, // 5 minutes
+  weather: { ttl: 600 },
+  insight: { ttl: 300 },
+  predict: { ttl: 900 },
+  catalog: { ttl: 900 },
+  aftershock: { ttl: 900 },
+  explain: { ttl: 900 },
 };
+const urlFor = (key: string) =>
+  'https://cache.quakeweather-api.internal/' + encodeURIComponent(key);
+function remember(key: string, entry: Entry) {
+  memory.delete(key);
+  memory.set(key, entry);
+  if (memory.size > MAX_ENTRIES) memory.delete(memory.keys().next().value!);
+}
+export class CacheManager {
+  constructor(
+    private edge?: Cache,
+    private kv?: KVNamespace,
+  ) {}
+  async get<T>(key: string): Promise<T | null> {
+    let entry = memory.get(key);
+    if (!entry || entry.expires <= Date.now()) {
+      memory.delete(key);
+      const response = await this.edge?.match(urlFor(key));
+      entry = response
+        ? ((await response.json()) as Entry)
+        : ((await this.kv?.get<Entry>(key, 'json')) ?? undefined);
+    }
+    if (!entry || entry.expires <= Date.now()) return null;
+    remember(key, entry);
+    return entry.data as T;
+  }
+  async set<T>(key: string, data: T, options: { ttl: number }, etag?: string) {
+    const entry = { data, expires: Date.now() + options.ttl * 1000, etag };
+    remember(key, entry);
+    if (this.edge || this.kv) {
+      const json = JSON.stringify(entry);
+      await Promise.all([
+        this.edge?.put(
+          urlFor(key),
+          new Response(json, {
+            headers: { 'Cache-Control': `public, max-age=${options.ttl}` },
+          }),
+        ),
+        this.kv?.put(key, json, { expirationTtl: options.ttl }),
+      ]);
+    }
+  }
+}
+export const createCacheManager = (env?: Env) =>
+  new CacheManager(
+    (
+      globalThis as typeof globalThis & { caches?: { default?: Cache } }
+    ).caches?.default,
+    env?.CACHE_KV,
+  );
 
+export async function contentCacheKey(prefix: string, value: unknown) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify(value)),
+  );
+  return (
+    prefix +
+    ':' +
+    Array.from(new Uint8Array(digest), (v) =>
+      v.toString(16).padStart(2, '0'),
+    ).join('')
+  );
+}

@@ -1,6 +1,8 @@
+import {REGIONS,type RegionId} from '../../shared/regions';
 import { FeedType } from '../types';
 
 interface ControlsProps {
+  onJump: (id:RegionId|"location")=>void;
   selectedFeed: FeedType;
   onFeedChange: (feed: FeedType) => void;
   magnitudeRange: [number, number];
@@ -22,7 +24,7 @@ const FEED_OPTIONS: { value: FeedType; label: string; description: string }[] = 
 ];
 
 export default function Controls({
-  selectedFeed,
+  selectedFeed, onJump,
   onFeedChange,
   magnitudeRange,
   onMagnitudeChange,
@@ -37,7 +39,12 @@ export default function Controls({
       ${isOpen ? 'translate-x-0' : '-translate-x-full'}
     `}>
       <div className="p-4 space-y-6">
-        {/* Mobile close button */}
+        <label className="block">Quick-jump region
+          <select className="block w-full dark:bg-gray-900" value="" onChange={e=>{onJump(e.target.value as RegionId|"location");onClose?.();}}>
+            <option value="" disabled>Choose a location</option><option value="location">My Location</option>
+            {Object.entries(REGIONS).map(([id,region])=><option key={id} value={id}>{region.name}</option>)}
+          </select>
+        </label>
         <div className="lg:hidden flex justify-end">
           <button
             onClick={onClose}

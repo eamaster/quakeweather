@@ -1,35 +1,9 @@
+import {ModelEvalSchema, type ModelEvaluation} from '../../shared/schemas';
 import { useEffect, useState } from 'react';
 
 interface MetricsDrawerProps {
   isOpen: boolean;
   onClose: () => void;
-}
-
-interface ModelEvaluation {
-  version: string;
-  evaluation_date: string;
-  metrics: {
-    auc: number;
-    brier_score: number;
-    precision: number;
-    recall: number;
-    f1_score: number;
-  };
-  calibration: {
-    reliability_bins: Array<{
-      bin: number;
-      count: number;
-      mean_prob: number;
-      observed_rate: number;
-    }>;
-  };
-  training_info: {
-    total_samples: number;
-    positive_samples: number;
-    negative_samples: number;
-    training_period: string;
-    validation_period: string;
-  };
 }
 
 export default function MetricsDrawer({ isOpen, onClose }: MetricsDrawerProps) {
@@ -48,41 +22,9 @@ export default function MetricsDrawer({ isOpen, onClose }: MetricsDrawerProps) {
     setError(null);
     
     try {
-      // Try to load from deployed model first, fallback to placeholder
-      const response = await fetch('/quakeweather/models/nowcast_eval.json');
-      if (response.ok) {
-        const data = await response.json() as ModelEvaluation;
-        setMetrics(data);
-      } else {
-        // Placeholder metrics
-        setMetrics({
-          version: '1.0.0',
-          evaluation_date: new Date().toISOString(),
-          training_info: {
-            total_samples: 50000,
-            positive_samples: 750,
-            negative_samples: 49250,
-            training_period: '2010-01-01 to 2024-12-31',
-            validation_period: '2024-10-01 to 2024-12-31',
-          },
-          metrics: {
-            auc: 0.72,
-            brier_score: 0.016,
-            precision: 0.65,
-            recall: 0.58,
-            f1_score: 0.61,
-          },
-          calibration: {
-            reliability_bins: [
-              { bin: 1, count: 1200, mean_prob: 0.005, observed_rate: 0.006 },
-              { bin: 2, count: 800, mean_prob: 0.015, observed_rate: 0.014 },
-              { bin: 3, count: 600, mean_prob: 0.025, observed_rate: 0.028 },
-              { bin: 4, count: 400, mean_prob: 0.035, observed_rate: 0.031 },
-              { bin: 5, count: 200, mean_prob: 0.050, observed_rate: 0.055 },
-            ],
-          },
-        });
-      }
+      const response = await fetch(import.meta.env.BASE_URL+'models/nowcast_eval.json');
+      if (!response.ok) throw new Error('Metrics unavailable');
+      setMetrics(ModelEvalSchema.parse(await response.json()));
     } catch (err) {
       setError('Failed to load model metrics');
       console.error(err);
@@ -128,7 +70,7 @@ export default function MetricsDrawer({ isOpen, onClose }: MetricsDrawerProps) {
           
           {error && (
             <div className="p-4 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-200 dark:border-red-800">
-              <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+              <p className="text-sm text-red-800 dark:text-red-200">{error}</p><button onClick={fetchMetrics}>Retry</button>
             </div>
           )}
           
@@ -137,7 +79,7 @@ export default function MetricsDrawer({ isOpen, onClose }: MetricsDrawerProps) {
               {/* Dataset Info */}
               <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
                 <h3 className="font-semibold text-sm text-gray-900 dark:text-white mb-2">
-                  📁 Dataset
+                  Archived evaluation · {metrics.region.name}
                 </h3>
                 <div className="text-xs text-gray-700 dark:text-gray-300 space-y-1">
                   <p>• Total samples: {metrics.training_info.total_samples.toLocaleString()}</p>
@@ -196,8 +138,8 @@ export default function MetricsDrawer({ isOpen, onClose }: MetricsDrawerProps) {
                     
                     {/* Reliability points */}
                     {metrics.calibration.reliability_bins.map((bin, i) => {
-                      const x = bin.mean_prob * 2000;
-                      const y = 200 - bin.observed_rate * 2000;
+                      const x = bin.mean_prob * 200;
+                      const y = 200 - bin.observed_rate * 200;
                       const size = Math.log(bin.count + 1) * 1.5;
                       return (
                         <circle

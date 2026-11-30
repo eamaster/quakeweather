@@ -140,38 +140,15 @@ This project is designed for **Cloudflare Workers and Pages** deployment.
 
 3. **Your API will be live at:** `https://quakeweather-api.smah0085.workers.dev`
 
-### Deploy Frontend (Cloudflare Pages)
+### Deploy the frontend with GitHub Pages
 
-1. **Create `.env` file** in project root:
-   ```env
-   VITE_MAPBOX_TOKEN=your_mapbox_token_here
-   ```
+The workflow in `.github/workflows/deploy.yml` builds the frontend on pushes to `main`. Configure the repository secret `VITE_MAPBOX_TOKEN`. The optional repository variable `VITE_API_BASE_URL` overrides the existing Worker endpoint. For local work, Vite proxies API requests to Wrangler on port 8787.
 
-2. **Build and deploy:**
-   ```bash
-   npm run build
-   npx wrangler pages deploy dist --project-name=quakeweather --branch=main
-   ```
+### Worldwide nowcast
 
-3. **Set environment variables in Cloudflare Pages dashboard:**
-   - Go to: Settings → Environment Variables
-   - Add: `VITE_MAPBOX_TOKEN` = your Mapbox token
+The map starts with a world overview. Auto-Fit selects the finest available cell size that fits the 1,000-cell budget. A full Iran viewport at 0.5° requires 1,200 cells. At 1° it requires 300. The panel shows the applied resolution, model source, training date, and baseline magnitude. The bundled coefficients and archived evaluation come from the previous release. The schema migration provides no new regional accuracy assessment. Changing the magnitude input changes the recent-event feature and does not recalibrate the model for another target magnitude.
 
-4. **Your app will be live at:** `https://quakeweather.pages.dev`
-
-### Automatic Deployments (Optional)
-
-Connect your GitHub repository to Cloudflare Pages for automatic deployments on every push:
-
-1. Go to Cloudflare Pages dashboard
-2. Click "Connect to Git"
-3. Select your repository
-4. Configure build settings:
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-   - Environment variables: Add all required variables
-
----
+Use `npm run train:model -- --preset=japan --output-dir=./artifacts/japan` to generate separate artifacts for Japan. Available training presets are listed in `tools/backtest/config.ts`. Training across a large fine grid requires offline compute. To run verification locally, use `npm run test:etas`, `npm run type-check`, and `npm run build`.
 
 ## API Endpoints
 
@@ -294,7 +271,7 @@ Generate AI narrative explaining predictions (Cohere).
 
 **For production (Cloudflare):**
 - Use `npx wrangler secret put <KEY_NAME>` for Worker secrets
-- Use Cloudflare Pages dashboard → Environment Variables for frontend variables
+- Use GitHub repository → Actions secrets and variables for frontend variables
 
 **If you've exposed credentials:**
 1. ✅ Rotate all API keys immediately at provider websites
@@ -329,7 +306,7 @@ quakeweather/
 │       ├── routes/               # API route handlers
 │       ├── lib/                  # Core utilities
 │       └── index.ts              # Hono app initialization
-├── functions/                    # Cloudflare Pages Functions
+│   └── shared/                   # Shared geometry, schemas, catalog and scoring
 ├── public/                       # Static assets
 │   └── models/                   # ML models for predictions
 ├── tools/                        # Training and testing scripts
@@ -342,7 +319,7 @@ quakeweather/
 
 1. **USGS Earthquake Data**
    - Server-side cache: 90 seconds
-   - Conditional requests with ETag support
+   - Shared regional catalog cache for prediction requests
    - Stale-while-revalidate for better performance
 
 2. **Weather Data**

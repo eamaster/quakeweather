@@ -29,7 +29,7 @@ export async function fetchWeather(
 
   // Check cache
   const cached = await cache.get<WeatherResponse>(cacheKey);
-  if (cached && !cache.isStale(cacheKey, cacheOptions.weather.ttl)) {
+  if (cached) {
     return cached;
   }
 

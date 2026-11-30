@@ -1,26 +1,54 @@
 {
-  "intercept": -3.12,
-  "coeffs": {
-    "rate_7": 0.45,
-    "rate_30": 0.22,
-    "etas": 0.78,
-    "time_since_last": -0.31,
-    "maxMag_30": 0.11,
-    "pressure_anom": 0.02,
-    "wind_max_24h": 0.01
+  "version": "1.0.0",
+  "trained": "2025-01-05T12:00:00Z",
+  "region": {
+    "id": "global",
+    "name": "Global Seismicity (M4.5+)",
+    "is_global": true
+  },
+  "config": {
+    "bbox": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "cellDeg": 0.5,
+    "M0_label": 4.5,
+    "horizon": 7,
+    "Mc_min": 4
+  },
+  "model": {
+    "intercept": -3.12,
+    "coeffs": {
+      "rate_7": 0.45,
+      "rate_30": 0.22,
+      "etas": 0.78,
+      "time_since_last": -0.31,
+      "maxMag_30": 0.11
+    },
+    "featureNames": [
+      "rate_7",
+      "rate_30",
+      "etas",
+      "time_since_last",
+      "maxMag_30"
+    ]
   },
   "calibration": {
     "type": "platt",
     "A": 1.2,
     "B": 0.1
   },
-  "metadata": {
-    "version": "1.0.0",
-    "trained_at": "2025-01-05T12:00:00Z",
-    "horizon_days": 7,
-    "M0_threshold": 4.5,
-    "bbox": [-180, -90, 180, 90],
-    "cellDeg": 0.5,
-    "features": ["rate_7", "rate_30", "etas", "time_since_last", "maxMag_30", "pressure_anom", "wind_max_24h"]
+  "etas_params": {
+    "K": 0.02,
+    "alpha": 1.1,
+    "p": 1.2,
+    "c": 0.01,
+    "q": 1.5,
+    "d": 10,
+    "M0": 3,
+    "timeWindowDays": 90,
+    "radiusKm": 300
   }
 }

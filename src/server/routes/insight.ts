@@ -1,20 +1,10 @@
 import { Hono } from 'hono';
 import { Env, QuakeFeature, WeatherResponse } from '../lib/types';
-import { CacheManager, cacheOptions } from '../lib/cache';
+import { contentCacheKey, createCacheManager, cacheOptions } from '../lib/cache';
 import { generateInsight } from '../lib/insight';
-// import { z } from 'zod';
 
 const insightRoute = new Hono<{ Bindings: Env }>();
 
-// const insightQuerySchema = z.object({
-//   quakeId: z.string().optional(),
-//   mag: z.coerce.number().optional(),
-//   depth: z.coerce.number().optional(),
-//   place: z.string().optional(),
-//   time: z.coerce.number().optional(),
-//   lat: z.coerce.number().optional(),
-//   lon: z.coerce.number().optional(),
-// });
 
 insightRoute.post('/', async (c) => {
   try {
@@ -31,12 +21,12 @@ insightRoute.post('/', async (c) => {
       );
     }
 
-    const cacheKey = `insight:${quake.id}`;
-    const cache = new CacheManager();
+    const cacheKey = await contentCacheKey("insight", {quake,weather});
+    const cache = createCacheManager(c.env);
 
     // Check cache
     const cached = await cache.get(cacheKey);
-    if (cached && !cache.isStale(cacheKey, cacheOptions.insight.ttl)) {
+    if (cached) {
       return c.json(cached, {
         headers: {
           'Cache-Control': 'public, max-age=300',

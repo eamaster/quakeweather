@@ -4,10 +4,11 @@ import path from 'path';
 
 export default defineConfig({
   plugins: [react()],
-  base: '/quakeweather/', // GitHub Pages base path
+  base: process.env.VITE_BASE_PATH || '/quakeweather/', // GitHub Pages base path
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src/client'),
+      '@shared': path.resolve(__dirname, './src/shared'),
       '@server': path.resolve(__dirname, './src/server'),
     },
   },
