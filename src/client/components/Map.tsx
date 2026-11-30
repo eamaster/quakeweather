@@ -1,3 +1,7 @@
+import {REGIONS,type RegionId} from '../../shared/regions';
+import {snapBBox} from '../../shared/grid';
+import {normalizeBBox} from '../../shared/geo';
+import {apiFetch} from '../utils/api';
 import { useEffect, useRef, useState } from 'react';
 import mapboxgl from 'mapbox-gl';
 import { useQuery } from '@tanstack/react-query';
@@ -21,6 +25,9 @@ if (MAPBOX_TOKEN) {
 }
 
 interface MapProps {
+  jump:{id:RegionId|"location"}|null;
+  onQuakesLoaded:(quakes:QuakeFeature[])=>void;
+  onShowAftershock:(data:AftershockResponse|null)=>void;
   selectedFeed: FeedType;
   magnitudeRange: [number, number];
   predictionData?: PredictResponse | null;
@@ -28,43 +35,25 @@ interface MapProps {
   onViewportChange?: (bbox: [number, number, number, number]) => void;
 }
 
-// Helper functions for magnitude styling (used in map paint properties)
-// const getMagnitudeColor = (mag: number): string => {
-//   if (mag >= 6) return '#9333ea'; // purple-600
-//   if (mag >= 5) return '#dc2626'; // red-600
-//   if (mag >= 4) return '#ea580c'; // orange-600
-//   if (mag >= 3) return '#eab308'; // yellow-500
-//   return '#22c55e'; // green-500
-// }
-
-// const getMagnitudeRadius = (mag: number): number => {
-//   return 4 + mag * 3;
-// }
-
-export default function Map({ selectedFeed, magnitudeRange, predictionData, aftershockData, onViewportChange }: MapProps) {
+export default function Map({ jump, onQuakesLoaded,onShowAftershock,selectedFeed, magnitudeRange, predictionData, aftershockData, onViewportChange }: MapProps) {
+  const [ready,setReady]=useState(false);
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
   // const popup = useRef<mapboxgl.Popup | null>(null);
   const [selectedQuake, setSelectedQuake] = useState<QuakeFeature | null>(null);
-  const originalQuakeDataRef = useRef<QuakeFeature[]>([]);
+  const quakeByIdRef = useRef(new globalThis.Map<string,QuakeFeature>());
 
   // Fetch earthquake data
   const { data: quakeData, isLoading, error } = useQuery<QuakeCollection>({
     queryKey: ['quakes', selectedFeed],
     queryFn: async () => {
-      // Use deployed backend URL for GitHub Pages, fallback to local for development
-      const apiBase = window.location.hostname === 'hesam.me' 
-        ? 'https://quakeweather-api.smah0085.workers.dev'
-        : '';
-      const response = await fetch(`${apiBase}/api/quakes?feed=${selectedFeed}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch earthquake data');
-      }
-      return response.json();
+      return apiFetch<QuakeCollection>(`/api/quakes?feed=${selectedFeed}`);
+
     },
     refetchInterval: 60000, // Refetch every minute
   });
 
+  useEffect(()=>{onQuakesLoaded(quakeData?.features ?? []);},[quakeData,onQuakesLoaded]);
   // Initialize map
   useEffect(() => {
     if (!mapContainer.current || map.current) return;
@@ -78,8 +67,8 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
       style: 'mapbox://styles/mapbox/streets-v12',
-      center: [-98.5795, 39.8283], // Center of US
-      zoom: 3,
+      center: [20, 15],
+      zoom: 2,
     });
 
     map.current.addControl(new mapboxgl.NavigationControl(), 'top-right');
@@ -93,6 +82,7 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
       'top-right'
     );
 
+    map.current.once('load',()=>setReady(true));
     // Clean up on unmount
     return () => {
       map.current?.remove();
@@ -100,12 +90,32 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
     };
   }, []);
 
+  useEffect(()=>{
+    const current = map.current;
+    if (!current) return;
+    let cancelled=false;
+    if (jump && jump.id !== 'location') {
+      const [w,s,e,n]=REGIONS[jump.id].bbox;
+      current.fitBounds([[w,s],[e<w ? e+360:e,n]],{padding:32});
+    } else {
+      const locate=()=>navigator.geolocation?.getCurrentPosition(p=>{
+        if (!cancelled) current.flyTo({center:[p.coords.longitude,p.coords.latitude],zoom:5});
+      },()=>{}, {timeout:8000,maximumAge:60000});
+      if (jump) locate();
+      else navigator.permissions?.query({name:'geolocation'}).then(p=>{
+        if (p.state==='granted' && !cancelled) locate();
+      }).catch(()=>{});
+    }
+    return ()=>{cancelled=true;};
+  },[jump]);
+
   // Set up event handlers once when map is ready
   useEffect(() => {
     if (!map.current || !MAPBOX_TOKEN) return;
 
     const currentMap = map.current;
 
+    let timer:ReturnType<typeof setTimeout>;
     const updateViewportBounds = () => {
       if (!currentMap || !onViewportChange) return;
       const bounds = currentMap.getBounds();
@@ -116,7 +126,8 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
         bounds.getEast(),
         bounds.getNorth(),
       ];
-      onViewportChange(bbox);
+      clearTimeout(timer);
+      timer=setTimeout(()=>onViewportChange(snapBBox(normalizeBBox(bbox),0.1)),600);
     };
 
     // Click handler for clusters
@@ -146,37 +157,8 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
       if (!e.features || !e.features[0]) return;
       const feature = e.features[0] as any;
       
-      // Find the original earthquake data by matching coordinates and magnitude
-      const featureCoords = feature.geometry.coordinates;
-      const featureMag = feature.properties.mag;
-      
-      const originalQuake = originalQuakeDataRef.current.find(q => {
-        const qCoords = q.geometry.coordinates;
-        const qMag = q.properties.mag;
-        
-        // Match by coordinates (with larger tolerance for precision issues) and magnitude
-        const coordMatch = Math.abs(qCoords[0] - featureCoords[0]) < 0.01 && 
-                          Math.abs(qCoords[1] - featureCoords[1]) < 0.01;
-        const magMatch = Math.abs(qMag - featureMag) < 0.2;
-        
-        return coordMatch && magMatch;
-      });
-      
-      // Use original earthquake data if found, otherwise use Mapbox feature data
-      const quake: QuakeFeature = originalQuake || {
-        type: 'Feature',
-        id: feature.id,
-        properties: feature.properties,
-        geometry: feature.geometry,
-      };
-      
-      console.log('Individual earthquake clicked:', quake.properties.place, quake.properties.mag);
-      console.log('Found original quake:', !!originalQuake);
-      console.log('Original quake coordinates:', originalQuake?.geometry.coordinates);
-      console.log('Feature coordinates:', feature.geometry.coordinates);
-      console.log('Final coordinates:', quake.geometry.coordinates);
-      console.log('Original quake data length:', originalQuakeDataRef.current.length);
-      setSelectedQuake(quake);
+      const quake = quakeByIdRef.current.get(String(feature.properties.usgsId));
+      if (quake) setSelectedQuake(quake);
     };
 
     // Cursor handlers
@@ -193,8 +175,7 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
       if (currentMap) currentMap.getCanvas().style.cursor = '';
     };
 
-    // Wait for map to be ready before adding event listeners
-    if (currentMap.loaded()) {
+    const attach=()=>{
       updateViewportBounds();
       currentMap.on('click', 'earthquake-clusters', onClusterClick);
       currentMap.on('click', 'earthquakes', onEarthquakeClick);
@@ -203,21 +184,13 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
       currentMap.on('mouseenter', 'earthquake-clusters', onClusterEnter);
       currentMap.on('mouseleave', 'earthquake-clusters', onClusterLeave);
       currentMap.on('moveend', updateViewportBounds);
-    } else {
-      currentMap.once('load', () => {
-        updateViewportBounds();
-        currentMap.on('click', 'earthquake-clusters', onClusterClick);
-        currentMap.on('click', 'earthquakes', onEarthquakeClick);
-        currentMap.on('mouseenter', 'earthquakes', onEarthquakeEnter);
-        currentMap.on('mouseleave', 'earthquakes', onEarthquakeLeave);
-        currentMap.on('mouseenter', 'earthquake-clusters', onClusterEnter);
-        currentMap.on('mouseleave', 'earthquake-clusters', onClusterLeave);
-        currentMap.on('moveend', updateViewportBounds);
-      });
-    }
-
+    };
+    if (currentMap.loaded()) attach();
+    else currentMap.once("load",attach);
     // Cleanup event listeners
     return () => {
+      clearTimeout(timer);
+      currentMap.off('load',attach);
       if (currentMap) {
         currentMap.off('click', 'earthquake-clusters', onClusterClick);
         currentMap.off('click', 'earthquakes', onEarthquakeClick);
@@ -232,14 +205,7 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
 
   // Update map data when quakes change
   useEffect(() => {
-    if (!map.current || !quakeData) return;
-
-    // Wait for map to load
-    if (!map.current.loaded()) {
-      map.current.once('load', () => updateMapData());
-      return;
-    }
-
+    if (!ready || !quakeData) return;
     updateMapData();
 
     function updateMapData() {
@@ -252,31 +218,20 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
       );
 
       // Store original data for popup access
-      originalQuakeDataRef.current = filteredFeatures;
+      quakeByIdRef.current = new globalThis.Map(filteredFeatures.map(q=>[q.id,q]));
 
       const geojson = {
         type: 'FeatureCollection' as const,
-        features: filteredFeatures,
+        features: filteredFeatures.map(q=>({...q,properties:{...q.properties,usgsId:q.id}})),
       };
 
-      // Remove existing layers and source
-      if (map.current.getLayer('earthquakes')) {
-        map.current.removeLayer('earthquakes');
-      }
-      if (map.current.getLayer('earthquake-clusters')) {
-        map.current.removeLayer('earthquake-clusters');
-      }
-      if (map.current.getLayer('cluster-count')) {
-        map.current.removeLayer('cluster-count');
-      }
-      if (map.current.getSource('earthquakes')) {
-        map.current.removeSource('earthquakes');
-      }
-
+      const source = map.current.getSource('earthquakes') as mapboxgl.GeoJSONSource | undefined;
+      if (source) { source.setData(geojson); return; }
       // Add source
       map.current.addSource('earthquakes', {
         type: 'geojson',
         data: geojson,
+        promoteId: 'usgsId',
         cluster: true,
         clusterMaxZoom: 14,
         clusterRadius: 50,
@@ -349,28 +304,15 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
         },
       });
     }
-  }, [quakeData, magnitudeRange]);
+  }, [ready,quakeData, magnitudeRange]);
 
   // Handle prediction layers
   useEffect(() => {
-    if (!map.current) return;
-
-    console.log('Map prediction data:', { predictionData, aftershockData });
-
-    // Remove existing prediction layers
+    if (!ready || !map.current) return;
     removePredictionLayers(map.current);
-
-    // Add new prediction layers
-    if (predictionData) {
-      console.log('Adding nowcast heatmap with', predictionData.cells?.length || 0, 'cells');
-      addNowcastHeatmap(map.current, predictionData);
-    }
-    
-    if (aftershockData) {
-      console.log('Adding aftershock ring');
-      addAftershockRing(map.current, aftershockData);
-    }
-  }, [predictionData, aftershockData]);
+    if (predictionData) addNowcastHeatmap(map.current,predictionData);
+    if (aftershockData) addAftershockRing(map.current,aftershockData);
+  },[ready,predictionData,aftershockData]);
 
   // Show error if Mapbox token is missing
   if (!MAPBOX_TOKEN) {
@@ -420,7 +362,7 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
 
   return (
     <div className="relative w-full h-full">
-      <div ref={mapContainer} className="absolute inset-0" data-quake-data={JSON.stringify(quakeData || [])} />
+      <div ref={mapContainer} className="absolute inset-0" />
       
       {/* Loading indicator */}
       {isLoading && (
@@ -452,7 +394,7 @@ export default function Map({ selectedFeed, magnitudeRange, predictionData, afte
 
       {/* Popup card */}
       {selectedQuake && (
-        <PopupCard quake={selectedQuake} onClose={() => setSelectedQuake(null)} />
+        <PopupCard key={selectedQuake.id} ringActive={!!aftershockData} onShowAftershock={onShowAftershock} quake={selectedQuake} onClose={() => setSelectedQuake(null)} />
       )}
     </div>
   );

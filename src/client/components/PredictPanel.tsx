@@ -1,222 +1,56 @@
+import {REGIONS} from '../../shared/regions';
+import {computeGridDimensions,selectFittedCellDeg,ALLOWED_CELL_DEGS,MAX_GRID_CELLS} from '../../shared/grid';
+import {groundExplanation} from '../../shared/grounding';
+import {ApiError,apiFetch} from '../utils/api';
+import type {QuakeFeature} from '../types';
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PredictResponse, ExplainResponse } from '../types';
 
 interface PredictPanelProps {
   onShowHeatmap: (data: PredictResponse | null) => void;
-  onShowAftershock: (data: any) => void;
+  quakes: QuakeFeature[];
   onShowMetrics: () => void;
   viewportBBox?: [number, number, number, number] | null;
 }
 
-export default function PredictPanel({ onShowHeatmap, onShowAftershock: _onShowAftershock, onShowMetrics, viewportBBox }: PredictPanelProps) {
-  // onShowAftershock will be used when aftershock ring functionality is implemented
+export default function PredictPanel({ onShowHeatmap, quakes, onShowMetrics, viewportBBox }: PredictPanelProps) {
+
   const [isOpen, setIsOpen] = useState(false);
   const [isEnabled, setIsEnabled] = useState(false);
   const [horizon, setHorizon] = useState(7);
   const [M0, setM0] = useState(4.5);
   const [gridSize, setGridSize] = useState(1.0); // Start with safer default
   const [showExplanation, setShowExplanation] = useState(false);
-  const [cohereNotConfigured, setCohereNotConfigured] = useState(false);
-  
-  // Fetch nowcast predictions with debouncing
-  const { data: predictData, isLoading: predictLoading, error: predictError, refetch } = useQuery<PredictResponse>({
-    queryKey: ['predict', horizon, M0, gridSize, viewportBBox ? viewportBBox.join(',') : 'model'],
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    queryFn: async () => {
-      const apiBase = window.location.hostname === 'hesam.me' 
-        ? 'https://quakeweather-api.smah0085.workers.dev'
-        : '';
-      const params = new URLSearchParams({
-        horizon: String(horizon),
-        cellDeg: String(gridSize),
-      });
-      if (viewportBBox) {
-        params.set('bbox', viewportBBox.join(','));
-      }
-      const response = await fetch(
-        `${apiBase}/api/predict?${params.toString()}`,
-        {
-          headers: {
-            'Cache-Control': 'max-age=900', // Cache for 15 minutes
-          },
-        }
-      );
-      if (!response.ok) {
-        if (response.status === 429) {
-          throw new Error('Rate limit exceeded. Please wait before making more requests.');
-        }
-        let message = 'Failed to fetch predictions';
-        try {
-          const errorBody: any = await response.json();
-          const parts = [errorBody?.message || errorBody?.error, errorBody?.suggestion].filter(Boolean);
-          if (parts.length) {
-            message = parts.join(' — ');
-          }
-        } catch {
-          // ignore JSON parse issues
-        }
-        throw new Error(message);
-      }
-      return response.json();
-    },
-    enabled: isEnabled,
-    refetchInterval: 900000, // Refresh every 15 minutes
+  const [autoFit,setAutoFit] = useState(true);
+  const bbox = viewportBBox ?? REGIONS.global.bbox;
+  const fitted = selectFittedCellDeg(bbox,gridSize);
+  const cellDeg = autoFit ? fitted.cellDeg : gridSize;
+  const dims = computeGridDimensions(bbox,cellDeg);
+  const overLimit = dims.totalCells > MAX_GRID_CELLS;
+  const params = new URLSearchParams({bbox:bbox.join(','),cellDeg:String(cellDeg),horizon:String(horizon),M0:String(M0)});
+  const active = isEnabled && !!viewportBBox && !overLimit;
+  const {data:predictData,isLoading:predictLoading,error:predictError} = useQuery({
+    queryKey:['predict',params.toString()],enabled:active,staleTime:300000,refetchInterval:900000,
+    queryFn:({signal})=>apiFetch<PredictResponse>('/api/predict?'+params,{signal}),
   });
-  
-  // Fetch AI explanation - manual trigger via refetch()
-  const {
-    data: explainData,
-    isLoading: explainLoading,
-    isError: explainError,
-    error: explainErrorObject,
-    refetch: fetchExplanation,
-  } = useQuery<ExplainResponse, Error>({
-    queryKey: ['explain', predictData?.generated || ''],
-    enabled: false, // manual trigger via fetchExplanation()
-    queryFn: async () => {
-      if (!predictData) {
-        throw new Error('No prediction data');
-      }
-
-      const apiBase = window.location.hostname === 'hesam.me'
-        ? 'https://quakeweather-api.smah0085.workers.dev'
-        : '';
-
-      const topCells = (predictData as PredictResponse).cells
-        ?.slice() // avoid mutating original array
-        .sort((a: any, b: any) => b.probability - a.probability)
-        .slice(0, 5) || [];
-
-      // Get recent quakes from Map component's data attribute
-      const mapElement = document.querySelector('[data-quake-data]');
-      let rawQuakeData: any = [];
-      if (mapElement) {
-        const attr = mapElement.getAttribute('data-quake-data') || '[]';
-        try {
-          rawQuakeData = JSON.parse(attr);
-        } catch (err) {
-          console.warn('Failed to parse data-quake-data attribute for AI explanation:', err);
-          rawQuakeData = [];
-        }
-      }
-
-      // Allow either a FeatureCollection or a plain array of features
-      const quakeFeatures = Array.isArray(rawQuakeData)
-        ? rawQuakeData
-        : Array.isArray(rawQuakeData?.features)
-        ? rawQuakeData.features
-        : [];
-
-      const recentEventsData = quakeFeatures.slice(0, 5).map((q: any) => ({
-        lat: q.geometry.coordinates[1],
-        lon: q.geometry.coordinates[0],
-        mag: q.properties.mag,
-        time: q.properties.time,
-        place: q.properties.place,
-      }));
-
-      console.log('Explain API request:', { topCells, recentEvents: recentEventsData });
-
-      if (topCells.length === 0) {
-        throw new Error('No prediction cells available for explanation');
-      }
-
-      const response = await fetch(`${apiBase}/api/explain`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'max-age=900',
-        },
-        body: JSON.stringify({ topCells, recentEvents: recentEventsData }),
-      });
-
-      // Read error body carefully; handle Cohere-not-configured case
-      if (!response.ok) {
-        const responseText = await response.text();
-        let errorData: any = null;
-        try {
-          errorData = JSON.parse(responseText);
-        } catch {
-          // ignore - plain text
-        }
-
-        if (response.status === 501 && errorData?.error === 'Cohere API not configured') {
-          setCohereNotConfigured(true);
-          // Return a placeholder ExplainResponse to keep types happy
-          return {
-            explanation: '',
-            generated: new Date().toISOString(),
-            top_cells_analyzed: topCells,
-            recent_events_analyzed: recentEventsData,
-            disclaimer: 'AI explanation disabled (Cohere API key not configured).',
-          };
-        }
-
-        const errorMessage =
-          errorData?.message ||
-          errorData?.error ||
-          responseText ||
-          `HTTP ${response.status}`;
-
-        console.error('Explain API error:', response.status, errorMessage);
-        throw new Error(errorMessage);
-      }
-
-      // If we reached here, Cohere is configured and responded
-      setCohereNotConfigured(false);
-      return response.json();
+  const {data:explainData,isLoading:explainLoading,error:explainErrorObject,isError:explainError} = useQuery({
+    queryKey:['explain',predictData?.generated,quakes[0]?.id],enabled:!!predictData && active && !predictError && showExplanation,
+    queryFn:({signal})=>{
+      const data=predictData!;
+      const topCells=[...data.cells].sort((a,b)=>b.probability-a.probability).slice(0,5);
+      const grounded=groundExplanation({bbox:data.bbox,horizonDays:data.horizon_days,m0Threshold:data.M0_threshold,modelRegion:data.model_region,
+        topCells,recentEvents:quakes.map(q=>({lat:q.geometry.coordinates[1],lon:q.geometry.coordinates[0],mag:q.properties.mag,time:q.properties.time,place:q.properties.place}))});
+      return apiFetch<ExplainResponse>('/api/explain',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(grounded)});
     },
   });
-  
-  // Reset cohereNotConfigured flag when explanation is toggled off
-  useEffect(() => {
-    if (!showExplanation) {
-      setCohereNotConfigured(false);
-    }
-  }, [showExplanation]);
-  
-  // Toggle prediction mode
-  const handleToggle = () => {
-    const newState = !isEnabled;
-    setIsEnabled(newState);
-    
-    if (newState) {
-      refetch();
-    } else {
-      onShowHeatmap(null);  // Clear heatmap
-    }
-  };
+  const cohereNotConfigured = explainErrorObject instanceof ApiError && explainErrorObject.status===501;
+  const handleToggle = () => setIsEnabled(!isEnabled);
+  const handleExplainClick = () => setShowExplanation(!showExplanation);
+  useEffect(()=>{
+    onShowHeatmap(active && !predictError ? predictData ?? null : null);
+  },[active,predictData,predictError,onShowHeatmap]);
 
-  // Handle AI Explanation button click
-  const handleExplainClick = () => {
-    if (!predictData) {
-      console.warn('AI explanation clicked but no prediction data is available yet');
-      return;
-    }
-
-    const nextState = !showExplanation;
-    setShowExplanation(nextState);
-
-    console.log('AI Explanation button clicked', {
-      nextState,
-      hasPredictData: !!predictData,
-    });
-
-    // If we are turning the explanation ON, trigger a refetch
-    if (nextState) {
-      fetchExplanation();
-    }
-  };
-  
-  // Update heatmap when prediction data changes
-  useEffect(() => {
-    if (predictData && isEnabled) {
-      onShowHeatmap(predictData as PredictResponse);
-    }
-  }, [predictData, isEnabled, onShowHeatmap]);
-  
-  
   return (
     <>
       {/* Toggle Button */}
@@ -327,15 +161,15 @@ export default function PredictPanel({ onShowHeatmap, onShowAftershock: _onShowA
                   className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
                   disabled={!isEnabled}
                 >
-                  <option value="0.1">0.1° (Fine - ~11km)</option>
-                  <option value="0.25">0.25° (Medium - ~28km)</option>
-                  <option value="0.5">0.5° (Coarse - ~55km)</option>
-                  <option value="1.0">1.0° (Very Coarse - ~111km)</option>
+                  {ALLOWED_CELL_DEGS.map(step=><option key={step} value={step}>{step}°</option>)}
                 </select>
               </div>
             </div>
             
-            {/* Status */}
+            <label><input type="checkbox" checked={autoFit} onChange={e=>setAutoFit(e.target.checked)} /> Auto-Fit Resolution</label>
+            <p>Grid: {dims.rows} × {dims.cols} = {dims.totalCells} / {MAX_GRID_CELLS} cells at {cellDeg}° {autoFit && fitted.adjusted && `(auto-fitted from ${gridSize}°)`}</p>
+            {overLimit && <p role="alert">Grid exceeds the limit. Zoom in, increase cell size, or enable Auto-Fit.</p>}
+            {predictError && <p role="alert">Previous heatmap cleared because the current view could not be computed.</p>}
             {isEnabled && (
               <div className="p-3 bg-gray-50 dark:bg-gray-900 rounded-lg">
                 {predictLoading && (
@@ -346,11 +180,7 @@ export default function PredictPanel({ onShowHeatmap, onShowAftershock: _onShowA
                 {predictError && (
                   <div className="text-sm text-red-600 dark:text-red-400">
                     <p>❌ Error: {(predictError as Error).message}</p>
-                    {(predictError as Error).message.includes('Grid too large') && (
-                      <p className="text-xs mt-1 text-orange-600 dark:text-orange-400">
-                        💡 Try a larger cell size (for the full region, 1° is safest), or zoom in to a smaller map area before using finer grids (0.5°, 0.25°, 0.1°).
-                      </p>
-                    )}
+
                   </div>
                 )}
                 {predictData && (
@@ -362,7 +192,7 @@ export default function PredictPanel({ onShowHeatmap, onShowAftershock: _onShowA
                       <p>• Cells: {(predictData as PredictResponse).total_cells}</p>
                       <p>• Max Prob: {((predictData as PredictResponse).max_probability * 100).toFixed(2)}%</p>
                       <p>• Mean Prob: {((predictData as PredictResponse).mean_probability * 100).toFixed(3)}%</p>
-                      <p>• Model: {new Date((predictData as PredictResponse).model_trained).toLocaleDateString()}</p>
+                      <p>{predictData.model_region} · {predictData.is_global_model ? "Global" : "Regional"} · {predictData.model_source} · v{predictData.model_version} · {predictData.horizon_days}d · M ≥ {predictData.M0_threshold}</p><p>{predictData.disclaimer}</p><p>Trained: {new Date((predictData as PredictResponse).model_trained).toLocaleDateString()}</p>
                     </div>
                   </div>
                 )}

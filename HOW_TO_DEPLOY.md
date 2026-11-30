@@ -1,6 +1,6 @@
 # 🚀 How to Deploy QuakeWeather
 
-## Deployment Method: Cloudflare Workers + Pages
+## Deployment Method: Cloudflare Workers + GitHub Pages
 
 QuakeWeather uses Cloudflare's edge infrastructure for global performance and scalability.
 
@@ -52,58 +52,9 @@ curl https://quakeweather-api.smah0085.workers.dev/api/health
 
 ---
 
-## 🌐 Deploy Frontend (Cloudflare Pages)
+## Deploy the frontend
 
-### Method 1: Manual Deployment
-
-1. **Build the frontend:**
-   ```bash
-   npm run build
-   ```
-
-2. **Deploy to Cloudflare Pages:**
-   ```bash
-   npx wrangler pages deploy dist --project-name=quakeweather --branch=main
-   ```
-
-3. **Set environment variable in Cloudflare Pages:**
-   - Go to: Pages → Your Project → Settings → Environment Variables
-   - Add: `VITE_MAPBOX_TOKEN` = your_mapbox_token_here
-   - Save and redeploy
-
-### Method 2: Automatic Deployment (Recommended)
-
-1. **Go to Cloudflare Dashboard:**
-   https://dash.cloudflare.com/[your-account-id]/pages
-
-2. **Click "Create a project" or select existing project**
-
-3. **Connect to Git:**
-   - Click "Connect to Git"
-   - Select GitHub
-   - Authorize Cloudflare
-   - Select repository: `eamaster/quakeweather`
-   - Select branch: `main`
-
-4. **Configure Build Settings:**
-   ```
-   Framework preset: Vite
-   Build command: npm run build
-   Build output directory: dist
-   Root directory: (leave empty)
-   ```
-
-5. **Add Environment Variables:**
-   - Click "Environment variables"
-   - Add: `VITE_MAPBOX_TOKEN` = your_mapbox_token_here
-   - Environment: Production
-   - Save
-
-6. **Save and Deploy**
-
-**Result:** Every `git push` to `main` will automatically trigger a deployment!
-
----
+Follow the [GitHub Pages workflow instructions](README.md#deploy-the-frontend-with-github-pages).
 
 ## 🔐 Environment Variables Configuration
 
@@ -119,11 +70,11 @@ Set these using Wrangler CLI:
 
 ### For Pages (Frontend)
 
-Set these in Cloudflare Pages dashboard:
+Set these in GitHub repository settings:
 
 | Variable | Required | Where to Set |
 |----------|----------|--------------|
-| `VITE_MAPBOX_TOKEN` | ✅ Yes | Pages → Settings → Environment Variables |
+| `VITE_MAPBOX_TOKEN` | ✅ Yes | Settings → Secrets and variables → Actions |
 
 **Important:** Frontend environment variables must be prefixed with `VITE_` to be accessible in the client code.
 
@@ -134,7 +85,7 @@ Set these in Cloudflare Pages dashboard:
 After deployment:
 
 - **Backend API**: `https://quakeweather-api.smah0085.workers.dev`
-- **Frontend (Pages)**: `https://quakeweather.pages.dev`
+- **Frontend (Pages)**: `https://hesam.me/quakeweather`
 - **Custom Domain**: `https://hesam.me/quakeweather` (if configured)
 
 ---
@@ -150,21 +101,6 @@ After deployment:
 5. **If auto-deploy is configured**: Deployment happens automatically ✅
 6. **If not**: Run `npx wrangler deploy` for backend or `npx wrangler pages deploy dist` for frontend
 7. Verify changes at your live URL
-
----
-
-## 🎯 Custom Domain Setup
-
-### Option 1: Subdomain (quakeweather.yourdomain.com)
-
-1. Go to: Pages → Your Project → Custom domains
-2. Click "Set up a custom domain"
-3. Enter: `quakeweather.yourdomain.com`
-4. Cloudflare automatically configures DNS ✅
-
-### Option 2: Path-based (yourdomain.com/quakeweather)
-
-Requires a Cloudflare Worker for routing. Contact support or see Cloudflare documentation.
 
 ---
 
@@ -187,8 +123,8 @@ Requires a Cloudflare Worker for routing. Contact support or see Cloudflare docu
 ### Map Doesn't Load
 
 **Solution:**
-- `VITE_MAPBOX_TOKEN` not set in Cloudflare Pages
-- Go to Pages → Settings → Environment Variables
+- `VITE_MAPBOX_TOKEN` missing from GitHub Actions secrets
+- Go to Settings → Secrets and variables → Actions
 - Add the variable and redeploy
 
 ### Weather API Returns 401/403

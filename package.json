@@ -10,11 +10,9 @@
     "preview": "vite preview",
     "worker:dev": "wrangler dev",
     "worker:deploy": "wrangler deploy",
-    "pages:dev": "wrangler pages dev dist --compatibility-date=2025-10-03",
-    "pages:deploy": "wrangler pages deploy dist",
     "type-check": "tsc --noEmit",
-    "train:model": "tsx tools/backtest/nowcast.ts",
-    "test:etas": "tsx tools/backtest/test-etas.ts"
+    "train:model": "node --import tsx tools/backtest/nowcast.ts",
+    "test:etas": "node --import tsx tools/backtest/test-etas.ts && node --import tsx --test tools/backtest/test-worldwide.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.51.1",

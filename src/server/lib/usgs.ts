@@ -4,7 +4,7 @@ import { CacheManager, cacheOptions } from './cache';
 const USGS_BASE = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary';
 const FDSN_BASE = 'https://earthquake.usgs.gov/fdsnws/event/1/query';
 
-export type FeedType = 'all_hour' | 'all_day' | '2.5_day' | '4.5_week' | 'significant_month';
+import type {FeedType} from '../../shared/types';
 
 const FEED_URLS: Record<FeedType, string> = {
   all_hour: `${USGS_BASE}/all_hour.geojson`,
@@ -39,51 +39,19 @@ export async function fetchQuakeFeed(
 
   // Check cache
   const cached = await cache.get<QuakeCollection>(cacheKey);
-  if (cached && !cache.isStale(cacheKey, cacheOptions.quakes.ttl)) {
+  if (cached) {
     return cached;
   }
 
-  // Fetch with conditional request
-  const headers: HeadersInit = {
-    'User-Agent': 'QuakeWeather/1.0',
-  };
-
-  const etag = await cache.getEtag(cacheKey);
-  if (etag) {
-    headers['If-None-Match'] = etag;
-  }
-
-  const response = await fetch(url, { headers });
-
-  // If not modified, return cached
-  if (response.status === 304 && cached) {
-    return cached;
-  }
-
+  const response = await fetch(url,{headers:{'User-Agent':'QuakeWeather/1.0'}});
   if (!response.ok) {
     throw new Error(`USGS API error: ${response.status} ${response.statusText}`);
   }
 
   const data: QuakeCollection = await response.json();
 
-  // Add context scores and log depth information for debugging
-  data.features = data.features.map((feature) => {
-    const depth = feature.geometry.coordinates[2];
-    console.log(`Earthquake ${feature.id}: ${feature.properties.place} - Depth: ${depth} km`);
-    
-    return {
-      ...feature,
-      properties: {
-        ...feature.properties,
-        contextScore: calculateContextScore(feature),
-      },
-    };
-  });
-
-  // Cache the result
-  const newEtag = response.headers.get('ETag') || undefined;
-  await cache.set(cacheKey, data, cacheOptions.quakes, newEtag);
-
+  data.features = data.features.map(feature=>({...feature,properties:{...feature.properties,contextScore:calculateContextScore(feature)}}));
+  await cache.set(cacheKey,data,cacheOptions.quakes);
   return data;
 }
 
@@ -113,7 +81,7 @@ export async function fetchQuakesFiltered(
 
   // Check cache
   const cached = await cache.get<QuakeCollection>(cacheKey);
-  if (cached && !cache.isStale(cacheKey, cacheOptions.quakes.ttl)) {
+  if (cached) {
     return cached;
   }
 
@@ -143,3 +111,21 @@ export async function fetchQuakesFiltered(
   return data;
 }
 
+
+import { fetchUSGSDataChunked } from '../../shared/catalog';
+import { normalizeBBox, longitudeSpan } from '../../shared/geo';
+import { snapBBox } from '../../shared/grid';
+import { DAY_MS, type QuakeEvent } from '../../shared/etas';
+import type { BBox } from '../../shared/types';
+
+export async function fetchRegionalCatalog90d(bbox:BBox,minMagnitude:number,cache:CacheManager,end=Date.now()) {
+  const snapped = snapBBox(bbox,10);
+  const key = `catalog:90d:${minMagnitude}:${snapped.join(',')}:${Math.floor(end/(cacheOptions.catalog.ttl*1000))}`;
+  const cached = await cache.get<QuakeEvent[]>(key);
+  if (cached) return cached;
+  const [w,s,e,n] = normalizeBBox([snapped[0]-5,snapped[1]-5,snapped[0]+longitudeSpan(snapped)+5,snapped[3]+5]);
+  const result = await fetchUSGSDataChunked({starttime:new Date(end-90*DAY_MS).toISOString(),endtime:new Date(end).toISOString(),
+    minlatitude:s,maxlatitude:n,minlongitude:w,maxlongitude:e,minmagnitude:minMagnitude});
+  await cache.set(key,result,cacheOptions.catalog);
+  return result;
+}

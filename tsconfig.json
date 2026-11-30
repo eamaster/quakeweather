@@ -17,11 +17,12 @@
     "noFallthroughCasesInSwitch": true,
     "paths": {
       "@/*": ["./src/client/*"],
+      "@shared/*": ["./src/shared/*"],
       "@server/*": ["./src/server/*"]
     },
-    "types": ["@cloudflare/workers-types", "vite/client", "@types/mapbox-gl"]
+    "types": ["node", "@cloudflare/workers-types", "vite/client", "@types/mapbox-gl"]
   },
-  "include": ["src"],
+  "include": ["src", "tools"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
 

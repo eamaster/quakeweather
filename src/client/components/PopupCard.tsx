@@ -1,15 +1,36 @@
-import { QuakeFeature } from '../types';
+import {apiFetch} from '../utils/api';
+import { QuakeFeature, AftershockResponse } from '../types';
 import WeatherCard from './WeatherCard';
-import { useState } from 'react';
+import { useState,useEffect,useRef } from 'react';
 
 interface PopupCardProps {
+  ringActive:boolean;
+  onShowAftershock:(data:AftershockResponse|null)=>void;
   quake: QuakeFeature;
   onClose: () => void;
 }
 
-export default function PopupCard({ quake, onClose }: PopupCardProps) {
+export default function PopupCard({ quake, onClose,ringActive,onShowAftershock }: PopupCardProps) {
   const [showWeather, setShowWeather] = useState(false);
   
+  const request = useRef<AbortController|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [ringError,setRingError]=useState('');
+  useEffect(()=>()=>request.current?.abort(),[]);
+  async function simulate() {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current=controller;
+    setBusy(true); setRingError(''); onShowAftershock(null);
+    const [lon,lat] = quake.geometry.coordinates;
+    const params=new URLSearchParams({eventId:quake.id,lon:String(lon),lat:String(lat),mag:String(quake.properties.mag),time:String(quake.properties.time)});
+    try {
+      const result=await apiFetch<AftershockResponse>('/api/aftershock?'+params,{signal:controller.signal});
+      if (!controller.signal.aborted) onShowAftershock(result);
+    } catch (error) {
+      if (!controller.signal.aborted) setRingError(error instanceof Error ? error.message : 'Simulation unavailable');
+    } finally { if (!controller.signal.aborted) setBusy(false); }
+  }
   const mag = quake.properties.mag?.toFixed(1) || '0.0';
   const depth = quake.geometry.coordinates[2]?.toFixed(1) || '0.0';
   const time = new Date(quake.properties.time);
@@ -128,6 +149,9 @@ export default function PopupCard({ quake, onClose }: PopupCardProps) {
         )}
 
         {/* USGS link */}
+        <button disabled={busy} onClick={simulate}>{busy ? "Computing ring…" : "Simulate 72h Aftershock Ring (ETAS)"}</button>
+        {ringActive && <button onClick={()=>onShowAftershock(null)}>Clear Aftershock Ring</button>}
+        {ringError && <p role="alert">{ringError}</p>}
         <a
           href={quake.properties.url}
           target="_blank"

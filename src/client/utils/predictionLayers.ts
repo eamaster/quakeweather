@@ -99,7 +99,7 @@ export function addNowcastHeatmap(
         9, 0.5
       ],
     },
-  }, 'earthquake-clusters');  // Add below earthquake layers
+  }, map.getLayer('earthquake-clusters') ? 'earthquake-clusters' : undefined);  // Add below earthquake layers
   
   // Add circle layer for high zoom levels
   map.addLayer({

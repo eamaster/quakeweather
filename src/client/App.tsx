@@ -1,9 +1,10 @@
+import type {RegionId} from '../shared/regions';
 import { useState, useEffect } from 'react';
 import Map from './components/Map';
 import Controls from './components/Controls';
 import PredictPanel from './components/PredictPanel';
 import MetricsDrawer from './components/MetricsDrawer';
-import { FeedType } from './types';
+import { FeedType, QuakeFeature, PredictResponse, AftershockResponse } from './types';
 
 function App() {
   const [isDark, setIsDark] = useState(false);
@@ -12,8 +13,10 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showMetrics, setShowMetrics] = useState(false);
   // Recent quakes are now accessed from Map component data
-  const [predictionData, setPredictionData] = useState<any>(null);
-  const [aftershockData, setAftershockData] = useState<any>(null);
+  const [quakes,setQuakes] = useState<QuakeFeature[]>([]);
+  const [jump,setJump] = useState<{id:RegionId|"location"} | null>(null);
+  const [predictionData, setPredictionData] = useState<PredictResponse|null>(null);
+  const [aftershockData, setAftershockData] = useState<AftershockResponse|null>(null);
   const [viewportBBox, setViewportBBox] = useState<[number, number, number, number] | null>(null);
 
   useEffect(() => {
@@ -104,7 +107,7 @@ function App() {
         )}
 
         {/* Controls sidebar */}
-        <Controls
+        <Controls onJump={id=>setJump({id})}
           selectedFeed={selectedFeed}
           onFeedChange={setSelectedFeed}
           magnitudeRange={magnitudeRange}
@@ -115,7 +118,7 @@ function App() {
 
         {/* Map */}
         <div className="flex-1 relative">
-          <Map 
+          <Map jump={jump} onQuakesLoaded={setQuakes} onShowAftershock={setAftershockData}
             selectedFeed={selectedFeed} 
             magnitudeRange={magnitudeRange}
             predictionData={predictionData}
@@ -125,14 +128,7 @@ function App() {
           
           {/* Predict Panel */}
           <PredictPanel 
-            onShowHeatmap={(data) => {
-              console.log('Heatmap data:', data);
-              setPredictionData(data);
-            }}
-            onShowAftershock={(data) => {
-              console.log('Aftershock data:', data);
-              setAftershockData(data);
-            }}
+            onShowHeatmap={setPredictionData} quakes={quakes}
             onShowMetrics={() => setShowMetrics(true)}
             viewportBBox={viewportBBox}
           />

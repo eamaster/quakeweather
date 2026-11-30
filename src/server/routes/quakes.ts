@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { Env } from '../lib/types';
-import { CacheManager } from '../lib/cache';
-import { fetchQuakeFeed, fetchQuakesFiltered, FeedType } from '../lib/usgs';
+import { createCacheManager } from '../lib/cache';
+import { fetchQuakeFeed, fetchQuakesFiltered } from '../lib/usgs';
 import { z } from 'zod';
 
 const quakesRoute = new Hono<{ Bindings: Env }>();
@@ -23,7 +23,7 @@ const filteredQuerySchema = z.object({
 
 quakesRoute.get('/', async (c) => {
   try {
-    const cache = new CacheManager();
+    const cache = createCacheManager(c.env);
     const query = c.req.query();
 
     // Check if it's a filtered query
@@ -46,7 +46,7 @@ quakesRoute.get('/', async (c) => {
 
     // Default feed query
     const { feed } = feedQuerySchema.parse(query);
-    const data = await fetchQuakeFeed(feed as FeedType, cache);
+    const data = await fetchQuakeFeed(feed, cache);
 
     return c.json(data, {
       headers: {

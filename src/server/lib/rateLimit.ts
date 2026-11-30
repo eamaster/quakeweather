@@ -1,55 +1,60 @@
-interface RateLimitEntry {
-  tokens: number;
-  lastRefill: number;
-}
-
+import type { Context } from 'hono';
+type Bucket = { tokens: number; updated: number };
 export class RateLimiter {
-  private buckets: Map<string, RateLimitEntry> = new Map();
-  private maxTokens: number;
-  private refillRate: number; // tokens per second
-  // private refillInterval: number; // milliseconds
-
-  constructor(maxTokens: number = 30, windowSeconds: number = 600) {
-    this.maxTokens = maxTokens;
-    this.refillRate = maxTokens / windowSeconds;
-    // this.refillInterval = 1000; // Check every second
-  }
-
-  async checkLimit(identifier: string): Promise<{ allowed: boolean; remaining: number }> {
+  private buckets = new Map<string, Bucket>();
+  private nextCleanup = 0;
+  constructor(
+    readonly maxTokens = 30,
+    readonly windowSeconds = 600,
+  ) {}
+  async checkLimit(identifier: string) {
     const now = Date.now();
-    let entry = this.buckets.get(identifier);
-
-    if (!entry) {
-      entry = { tokens: this.maxTokens - 1, lastRefill: now };
-      this.buckets.set(identifier, entry);
-      return { allowed: true, remaining: entry.tokens };
-    }
-
-    // Refill tokens based on time elapsed
-    const timeSinceLastRefill = (now - entry.lastRefill) / 1000;
-    const tokensToAdd = timeSinceLastRefill * this.refillRate;
-    entry.tokens = Math.min(this.maxTokens, entry.tokens + tokensToAdd);
-    entry.lastRefill = now;
-
-    if (entry.tokens >= 1) {
-      entry.tokens -= 1;
-      return { allowed: true, remaining: Math.floor(entry.tokens) };
-    }
-
-    return { allowed: false, remaining: 0 };
-  }
-
-  cleanup() {
-    // Clean up old entries (older than 1 hour)
-    const now = Date.now();
-    const oneHour = 3600000;
-    for (const [key, entry] of this.buckets.entries()) {
-      if (now - entry.lastRefill > oneHour) {
-        this.buckets.delete(key);
+    if (now >= this.nextCleanup) {
+      for (const [key, bucket] of this.buckets) {
+        if (now - bucket.updated >= this.windowSeconds * 1000)
+          this.buckets.delete(key);
       }
+      this.nextCleanup = now + this.windowSeconds * 1000;
     }
+    const refillRate = this.maxTokens / this.windowSeconds;
+    const bucket = this.buckets.get(identifier) ?? {
+      tokens: this.maxTokens,
+      updated: now,
+    };
+    const tokens = Math.min(
+      this.maxTokens,
+      bucket.tokens + ((now - bucket.updated) / 1000) * refillRate,
+    );
+    const allowed = tokens >= 1;
+    const balance = tokens - Number(allowed);
+    this.buckets.set(identifier, { tokens: balance, updated: now });
+    return {
+      allowed,
+      remaining: Math.floor(balance),
+      limit: this.maxTokens,
+      windowSeconds: this.windowSeconds,
+      retryAfterSeconds: allowed
+        ? 0
+        : Math.max(1, Math.ceil((1 - balance) / refillRate)),
+    };
   }
 }
-
-export const weatherRateLimiter = new RateLimiter(30, 600); // 30 requests per 10 minutes
-
+export const weatherRateLimiter = new RateLimiter();
+export async function enforceLimit(c: Context, limiter: RateLimiter) {
+  const result = await limiter.checkLimit(
+    c.req.header('CF-Connecting-IP') ??
+      c.req.header('X-Forwarded-For') ??
+      'unknown',
+  );
+  c.header('X-RateLimit-Limit', String(result.limit));
+  c.header('X-RateLimit-Remaining', String(result.remaining));
+  if (result.allowed) return;
+  c.header('Retry-After', String(result.retryAfterSeconds));
+  return c.json(
+    {
+      error: 'Rate limit exceeded',
+      message: `Maximum ${result.limit} requests per ${Math.round(result.windowSeconds / 60)} minutes.`,
+    },
+    429,
+  );
+}

@@ -14,3 +14,8 @@ MAPBOX_TOKEN=your_mapbox_token_here
 # Get your API key at: https://cohere.com/
 COHERE_API_KEY=your_cohere_api_key_here
 
+
+# Optional Worker settings
+# ALLOWED_ORIGINS=https://your-frontend.example
+# MODEL_URL=https://your-model-host.example/model.json
+# Set VITE_API_BASE_URL and VITE_BASE_PATH in the frontend build environment.

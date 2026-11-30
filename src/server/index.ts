@@ -10,13 +10,23 @@ import explainRoute from './routes/explain';
 
 const app = new Hono<{ Bindings: Env }>();
 
-// Enable CORS with specific origins and cache-busting
+const defaultOrigins = ['https://hesam.me', 'https://eamaster.github.io', 'https://quakeweather-api.smah0085.workers.dev', 'http://localhost:5173', 'http://127.0.0.1:5173'];
+
+app.use('*', async (c, next) => {
+  await next();
+  c.header('X-Frame-Options', 'DENY');
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+});
 app.use('*', cors({
-  origin: ['https://hesam.me', 'https://quakeweather.smah0085.workers.dev', 'http://localhost:5173', 'http://127.0.0.1:5173'],
-  allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'Cache-Control', 'Pragma'],
-  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  credentials: false,
-  maxAge: 0, // Disable caching for CORS preflight
+  origin: (origin, c) => {
+    const origins = c.env?.ALLOWED_ORIGINS?.split(',').map((s: string) => s.trim()) ?? defaultOrigins;
+    return origins.includes(origin) ? origin : null;
+  },
+  allowMethods: ['GET', 'POST', 'OPTIONS'],
+  allowHeaders: ['Content-Type', 'Cache-Control'],
+  exposeHeaders: ['Retry-After', 'X-Cache', 'X-RateLimit-Remaining'],
 }));
 
 // Health check
