@@ -1,3 +1,4 @@
+import 'mapbox-gl/dist/mapbox-gl.css';
 import {ApiError} from './utils/api';
 import React from 'react';
 import ReactDOM from 'react-dom/client';

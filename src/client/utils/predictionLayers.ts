@@ -24,7 +24,8 @@ export function addNowcastHeatmap(
     return;
   }
   
-  // Convert cells to GeoJSON features
+  const maxIntensity = data.cells.reduce((max,cell)=>Math.max(max,cell.lambda),0);
+  // Log scaling keeps lower-intensity cells visible across a wide dynamic range.
   const features = data.cells.map(cell => ({
     type: 'Feature' as const,
     geometry: {
@@ -32,6 +33,7 @@ export function addNowcastHeatmap(
       coordinates: [cell.lon, cell.lat],
     },
     properties: {
+      weight: maxIntensity > 0 ? Math.log1p(cell.lambda/maxIntensity*99)/Math.log(100) : 0,
       probability: cell.probability,
       lambda: cell.lambda,
     },
@@ -55,13 +57,7 @@ export function addNowcastHeatmap(
     source: sourceId,
     paint: {
       // Increase weight based on probability
-      'heatmap-weight': [
-        'interpolate',
-        ['linear'],
-        ['get', 'probability'],
-        0, 0,
-        0.1, 1
-      ],
+      'heatmap-weight': ['get','weight'],
       // Increase intensity as zoom increases
       'heatmap-intensity': [
         'interpolate',
@@ -107,6 +103,7 @@ export function addNowcastHeatmap(
     type: 'circle',
     source: sourceId,
     minzoom: 7,
+    filter: ['>', ['get','weight'], 0],
     paint: {
       'circle-radius': [
         'interpolate',

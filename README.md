@@ -438,3 +438,11 @@ You need to obtain your own API keys from:
 ---
 
 **Built with ❤️ for education and exploration**
+
+### Seismic outlook (v1.1)
+
+Open **Seismic outlook** to see up to five numbered activity areas on the map. Select a number on the map or in the list for the catalog location, coordinates, supporting event count and strongest observed magnitude. Use the feed, magnitude filter and viewport to explore other regions. An empty list means the selected observations supply insufficient nearby events.
+
+The outlook evaluates the existing ETAS-style spatial and temporal kernel at observed earthquake locations. A three-dimensional spatial index finds neighbors across the date line and near the poles. Each candidate needs at least two distinct events within 100 km. Candidates are ranked by intensity and overlapping neighborhoods are suppressed. The radius and display cap are interface choices. The ranking describes recent clustering and has no measured prospective forecast skill. Catalog completeness varies geographically. See [Ogata’s space-time point-process models](https://doi.org/10.1023/A:1003403601725) and the [USGS explanation of earthquake prediction](https://www.usgs.gov/faqs/can-you-predict-earthquakes).
+
+The optional experimental model heatmap uses the versioned Worker API. If that API is unavailable or outdated, the catalog-backed outlook remains usable. A GitHub release identifies the application revision. Deploy the Worker separately to activate backend changes.
