@@ -1,10 +1,13 @@
+import {useQuery} from '@tanstack/react-query';
+import {apiFetch} from './utils/api';
+import {rankActivityAreas} from '../shared/activity';
 import type {RegionId} from '../shared/regions';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Map from './components/Map';
 import Controls from './components/Controls';
 import PredictPanel from './components/PredictPanel';
 import MetricsDrawer from './components/MetricsDrawer';
-import { FeedType, QuakeFeature, PredictResponse, AftershockResponse } from './types';
+import { FeedType, QuakeCollection, PredictResponse, AftershockResponse } from './types';
 
 function App() {
   const [isDark, setIsDark] = useState(false);
@@ -12,12 +15,18 @@ function App() {
   const [magnitudeRange, setMagnitudeRange] = useState<[number, number]>([0, 10]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showMetrics, setShowMetrics] = useState(false);
-  // Recent quakes are now accessed from Map component data
-  const [quakes,setQuakes] = useState<QuakeFeature[]>([]);
+  const [outlook,setOutlook]=useState(false);
+  const [selectedArea,setSelectedArea]=useState<string|null>(null);
+  const catalog=useQuery({queryKey:['quakes',selectedFeed],refetchInterval:60000,
+    queryFn:({signal})=>apiFetch<QuakeCollection>('/api/quakes?feed='+selectedFeed,{signal})});
   const [jump,setJump] = useState<{id:RegionId|"location"} | null>(null);
   const [predictionData, setPredictionData] = useState<PredictResponse|null>(null);
   const [aftershockData, setAftershockData] = useState<AftershockResponse|null>(null);
   const [viewportBBox, setViewportBBox] = useState<[number, number, number, number] | null>(null);
+
+  const areas=useMemo(()=>outlook && catalog.data && !catalog.error && viewportBBox
+    ? rankActivityAreas(catalog.data.features,viewportBBox,magnitudeRange,Date.now()) : [],
+    [outlook,catalog.data,catalog.dataUpdatedAt,catalog.error,viewportBBox,magnitudeRange]);
 
   useEffect(() => {
     // Check system preference
@@ -118,8 +127,7 @@ function App() {
 
         {/* Map */}
         <div className="flex-1 relative">
-          <Map jump={jump} onQuakesLoaded={setQuakes} onShowAftershock={setAftershockData}
-            selectedFeed={selectedFeed} 
+          <Map jump={jump} areas={areas} selectedArea={selectedArea} onSelectArea={setSelectedArea} quakeData={catalog.data} isLoading={catalog.isLoading} error={!!catalog.error} onShowAftershock={setAftershockData}
             magnitudeRange={magnitudeRange}
             predictionData={predictionData}
             aftershockData={aftershockData}
@@ -128,7 +136,10 @@ function App() {
           
           {/* Predict Panel */}
           <PredictPanel 
-            onShowHeatmap={setPredictionData} quakes={quakes}
+            open={outlook} onOpen={setOutlook} areas={areas} selectedArea={selectedArea} onSelectArea={setSelectedArea}
+            catalogStatus={catalog.error ? 'error' : catalog.isLoading ? 'loading' : 'ready'}
+            feed={selectedFeed} updated={catalog.dataUpdatedAt}
+            onShowHeatmap={setPredictionData} quakes={catalog.data?.features ?? []}
             onShowMetrics={() => setShowMetrics(true)}
             viewportBBox={viewportBBox}
           />

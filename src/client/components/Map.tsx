@@ -1,11 +1,11 @@
 import {REGIONS,type RegionId} from '../../shared/regions';
 import {snapBBox} from '../../shared/grid';
 import {normalizeBBox} from '../../shared/geo';
-import {apiFetch} from '../utils/api';
+import type {ActivityArea} from '../../shared/activity';
 import { useEffect, useRef, useState } from 'react';
 import mapboxgl from 'mapbox-gl';
-import { useQuery } from '@tanstack/react-query';
-import { QuakeCollection, QuakeFeature, FeedType, PredictResponse, AftershockResponse } from '../types';
+
+import { QuakeCollection, QuakeFeature, PredictResponse, AftershockResponse } from '../types';
 import PopupCard from './PopupCard';
 import { addNowcastHeatmap, addAftershockRing, removePredictionLayers } from '../utils/predictionLayers';
 
@@ -26,16 +26,21 @@ if (MAPBOX_TOKEN) {
 
 interface MapProps {
   jump:{id:RegionId|"location"}|null;
-  onQuakesLoaded:(quakes:QuakeFeature[])=>void;
+  quakeData?:QuakeCollection;
+  isLoading:boolean;
+  error:boolean;
+  areas:ActivityArea[];
+  selectedArea:string|null;
+  onSelectArea:(id:string)=>void;
   onShowAftershock:(data:AftershockResponse|null)=>void;
-  selectedFeed: FeedType;
+
   magnitudeRange: [number, number];
   predictionData?: PredictResponse | null;
   aftershockData?: AftershockResponse | null;
   onViewportChange?: (bbox: [number, number, number, number]) => void;
 }
 
-export default function Map({ jump, onQuakesLoaded,onShowAftershock,selectedFeed, magnitudeRange, predictionData, aftershockData, onViewportChange }: MapProps) {
+export default function Map({ jump, quakeData,isLoading,error,areas,selectedArea,onSelectArea,onShowAftershock, magnitudeRange, predictionData, aftershockData, onViewportChange }: MapProps) {
   const [ready,setReady]=useState(false);
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
@@ -43,17 +48,21 @@ export default function Map({ jump, onQuakesLoaded,onShowAftershock,selectedFeed
   const [selectedQuake, setSelectedQuake] = useState<QuakeFeature | null>(null);
   const quakeByIdRef = useRef(new globalThis.Map<string,QuakeFeature>());
 
-  // Fetch earthquake data
-  const { data: quakeData, isLoading, error } = useQuery<QuakeCollection>({
-    queryKey: ['quakes', selectedFeed],
-    queryFn: async () => {
-      return apiFetch<QuakeCollection>(`/api/quakes?feed=${selectedFeed}`);
-
-    },
-    refetchInterval: 60000, // Refetch every minute
-  });
-
-  useEffect(()=>{onQuakesLoaded(quakeData?.features ?? []);},[quakeData,onQuakesLoaded]);
+  useEffect(()=>{
+    const current=map.current;
+    if (!ready || !current) return;
+    const markers=areas.map((area,index)=>{
+      const button=document.createElement('button');
+      button.className='area-pin';
+      button.type='button';
+      button.textContent=String(index+1);
+      button.setAttribute('aria-label',`Area ${index+1}, ${area.place || 'unnamed location'}`);
+      button.setAttribute('aria-pressed',String(area.id===selectedArea));
+      button.onclick=e=>{e.stopPropagation();setSelectedQuake(null);onSelectArea(area.id);};
+      return new mapboxgl.Marker({element:button}).setLngLat([area.lon,area.lat]).addTo(current);
+    });
+    return ()=>markers.forEach(marker=>marker.remove());
+  },[ready,areas,selectedArea,onSelectArea]);
   // Initialize map
   useEffect(() => {
     if (!mapContainer.current || map.current) return;

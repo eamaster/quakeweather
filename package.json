@@ -1,6 +1,6 @@
 {
   "name": "quakeweather",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "private": true,
   "description": "Map-centric educational web app fusing USGS earthquakes with OpenWeather conditions",
@@ -12,7 +12,7 @@
     "worker:deploy": "wrangler deploy",
     "type-check": "tsc --noEmit",
     "train:model": "node --import tsx tools/backtest/nowcast.ts",
-    "test:etas": "node --import tsx tools/backtest/test-etas.ts && node --import tsx --test tools/backtest/test-worldwide.ts"
+    "test:etas": "node --import tsx tools/backtest/test-etas.ts && node --import tsx --test tools/backtest/test-worldwide.ts tools/backtest/test-activity.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.51.1",

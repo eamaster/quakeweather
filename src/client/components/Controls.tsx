@@ -23,6 +23,8 @@ const FEED_OPTIONS: { value: FeedType; label: string; description: string }[] = 
   },
 ];
 
+export const FEED_LABELS = Object.fromEntries(FEED_OPTIONS.map(f=>[f.value,f.label]));
+
 export default function Controls({
   selectedFeed, onJump,
   onFeedChange,
@@ -39,8 +41,8 @@ export default function Controls({
       ${isOpen ? 'translate-x-0' : '-translate-x-full'}
     `}>
       <div className="p-4 space-y-6">
-        <label className="block">Quick-jump region
-          <select className="block w-full dark:bg-gray-900" value="" onChange={e=>{onJump(e.target.value as RegionId|"location");onClose?.();}}>
+        <label className="block text-gray-900 dark:text-gray-100">Quick-jump region
+          <select className="block w-full rounded border p-2 bg-white dark:bg-gray-900" value="" onChange={e=>{onJump(e.target.value as RegionId|"location");onClose?.();}}>
             <option value="" disabled>Choose a location</option><option value="location">My Location</option>
             {Object.entries(REGIONS).map(([id,region])=><option key={id} value={id}>{region.name}</option>)}
           </select>
