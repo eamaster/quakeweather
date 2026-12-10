@@ -65,9 +65,6 @@ export default function PredictPanel({open,onOpen,areas,selectedArea,onSelectAre
   },[active,predictData,predictError,onShowHeatmap]);
 
   return <>
-    <button className="outlook-toggle" aria-expanded={open} aria-controls="seismic-outlook" onClick={()=>onOpen(!open)}>
-      {open ? 'Close outlook' : 'Seismic outlook'}
-    </button>
     {open && <section id="seismic-outlook" aria-label="Seismic outlook" className="outlook-panel">
       <header><h2>Seismic outlook</h2><button aria-label="Close seismic outlook" onClick={()=>onOpen(false)}>×</button></header>
       <div className="outlook-body">

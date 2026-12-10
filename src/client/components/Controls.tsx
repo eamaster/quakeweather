@@ -34,61 +34,25 @@ export default function Controls({
   onClose,
 }: ControlsProps) {
   return (
-    <aside className={`
-      w-80 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 overflow-y-auto custom-scrollbar
-      lg:relative lg:translate-x-0 lg:z-auto
-      fixed top-0 left-0 h-full z-40 transform transition-transform duration-300 ease-in-out
-      ${isOpen ? 'translate-x-0' : '-translate-x-full'}
+    <aside id="map-controls" className={`
+      w-80 max-w-full shrink-0 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 overflow-y-auto custom-scrollbar
+      lg:relative lg:block lg:z-auto
+      absolute inset-y-0 left-0 z-40 overscroll-contain
+      ${isOpen ? 'block' : 'hidden'}
     `}>
-      <div className="p-4 space-y-6">
+      <div className="p-4 space-y-4">
         <label className="block text-gray-900 dark:text-gray-100">Quick-jump region
           <select className="block w-full rounded border p-2 bg-white dark:bg-gray-900" value="" onChange={e=>{onJump(e.target.value as RegionId|"location");onClose?.();}}>
             <option value="" disabled>Choose a location</option><option value="location">My Location</option>
             {Object.entries(REGIONS).map(([id,region])=><option key={id} value={id}>{region.name}</option>)}
           </select>
         </label>
-        <div className="lg:hidden flex justify-end">
-          <button
-            onClick={onClose}
-            className="p-2 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-            aria-label="Close sidebar"
-          >
-            <svg className="w-5 h-5 text-gray-700 dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        {/* Feed selector */}
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-3">
-            Time Window
-          </label>
-          <div className="space-y-2">
-            {FEED_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                onClick={() => {
-                  onFeedChange(option.value);
-                  // Close sidebar on mobile after selection
-                  if (onClose) {
-                    onClose();
-                  }
-                }}
-                className={`w-full text-left px-4 py-3 rounded-lg border-2 transition-all ${
-                  selectedFeed === option.value
-                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
-                    : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
-                }`}
-              >
-                <div className="font-medium text-gray-900 dark:text-white">{option.label}</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {option.description}
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
+        <label className="block text-gray-900 dark:text-gray-100">Time window
+          <select className="block w-full rounded border p-2 bg-white dark:bg-gray-900" value={selectedFeed}
+            onChange={e=>{onFeedChange(e.target.value as FeedType);onClose?.();}}>
+            {FEED_OPTIONS.map(option=><option key={option.value} value={option.value}>{option.description}</option>)}
+          </select>
+        </label>
 
         {/* Magnitude filter */}
         <div>
@@ -97,11 +61,11 @@ export default function Controls({
           </label>
           <div className="space-y-4">
             <div>
-              <label className="block text-xs text-gray-600 dark:text-gray-400 mb-1">
+              <label htmlFor="min-mag" className="block text-xs text-gray-600 dark:text-gray-400 mb-1">
                 Minimum
               </label>
               <input
-                type="range"
+                id="min-mag" type="range"
                 min="0"
                 max="10"
                 step="0.1"
@@ -113,11 +77,11 @@ export default function Controls({
               />
             </div>
             <div>
-              <label className="block text-xs text-gray-600 dark:text-gray-400 mb-1">
+              <label htmlFor="max-mag" className="block text-xs text-gray-600 dark:text-gray-400 mb-1">
                 Maximum
               </label>
               <input
-                type="range"
+                id="max-mag" type="range"
                 min="0"
                 max="10"
                 step="0.1"
