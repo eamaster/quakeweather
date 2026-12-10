@@ -4,6 +4,10 @@ main = "src/server/index.ts"
 
 [vars]
 NODE_VERSION = "20"
+EXPLANATION_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+
+[ai]
+binding = "AI"
 
 # Environment variables (secrets)
 # REQUIRED: Set these using Wrangler CLI before deploying:

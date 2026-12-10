@@ -439,10 +439,10 @@ You need to obtain your own API keys from:
 
 **Built with ❤️ for education and exploration**
 
-### Seismic outlook (v1.1)
+### Seismic outlook
 
-Open **Seismic outlook** to see up to five numbered activity areas on the map. Select a number on the map or in the list for the catalog location, coordinates, supporting event count and strongest observed magnitude. Use the feed, magnitude filter and viewport to explore other regions. An empty list means the selected observations supply insufficient nearby events.
+Open **Seismic outlook** and select a numbered site. The outlook uses the worldwide USGS M4.5+ monthly summary independently of the observation-layer filters. Published aftershock products take priority, followed by the existing magnitude-, distance- and age-weighted activity ranking. Each point identifies an observed earthquake. Nearby sites share a pin.
 
-The outlook evaluates the existing ETAS-style spatial and temporal kernel at observed earthquake locations. A three-dimensional spatial index finds neighbors across the date line and near the poles. Each candidate needs at least two distinct events within 100 km. Candidates are ranked by intensity and overlapping neighborhoods are suppressed. The radius and display cap are interface choices. The ranking describes recent clustering and has no measured prospective forecast skill. Catalog completeness varies geographically. See [Ogata’s space-time point-process models](https://doi.org/10.1023/A:1003403601725) and the [USGS explanation of earthquake prediction](https://www.usgs.gov/faqs/can-you-predict-earthquakes).
+Where USGS supplies a current aftershock bulletin, the selected card shows the probability of at least one aftershock at each magnitude threshold for the stated sequence region and full forecast window. Empty regions, missing products, expired bulletins and catalog failures have distinct states. Many events have no published forecast. See the [USGS aftershock forecast guide](https://earthquake.usgs.gov/data/oaf/) and [earthquake prediction FAQ](https://www.usgs.gov/faqs/can-you-predict-earthquakes).
 
-The optional experimental model heatmap uses the versioned Worker API. If that API is unavailable or outdated, the catalog-backed outlook remains usable. A GitHub release identifies the application revision. Deploy the Worker separately to activate backend changes.
+The experimental heatmap checks the Worker capability before requesting scores. Deploy the Worker separately to activate that layer. Optional Workers AI text generation uses the configured explanation model. The published probabilities come directly from USGS.
