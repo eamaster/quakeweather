@@ -65,3 +65,13 @@ test('Worker advertises compatibility and processes each reported viewport with 
     assert.ok(((await response.json()) as {cells:unknown[]}).cells.length>0);
   }
 });
+
+test('a selected site stays available after recentering until it leaves the viewport',()=>{
+  const sites=Array.from({length:7},(_,i)=>quake(String(i),i*5));
+  const ranked=rankActivityAreas(sites,world,[0,Infinity],now,true);
+  const omitted=sites.find(s=>!ranked.some(r=>r.id===s.id))!;
+  const selected=rankActivityAreas(sites,world,[0,Infinity],now,true,omitted.id);
+  assert.equal(selected.length,ranked.length);
+  assert.ok(selected.some(r=>r.id===omitted.id));
+  assert.deepEqual(rankActivityAreas(sites,[-90,-30,-80,-20],[0,Infinity],now,true,omitted.id),[]);
+});

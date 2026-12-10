@@ -99,8 +99,16 @@ html, body, #root {height:100%; margin:0; overflow:hidden}
 }
 
 
-.outlook-panel {position:absolute;right:12px;z-index:30;border-radius:12px;box-shadow:0 4px 24px #071c2540}
-.outlook-panel {bottom:2rem;width:min(360px,calc(100% - 24px));max-height:calc(100% - 3rem);display:flex;flex-direction:column;background:#fff;color:#152f3b;border:1px solid #adafb5;overflow:hidden}
+.map-workspace {display:flex}
+.outlook-panel {width:min(38%,24rem); display:flex; flex-direction:column; background:white; color:#152f3b; border:1px solid #adafb5; overflow:hidden}
+@media (orientation:portrait) and (max-width:64rem) {
+  .map-workspace {flex-direction:column}
+  .outlook-panel {width:100%; max-height:48%; flex-shrink:0}
+}
+.feed-card {@apply rounded-lg border-2 border-gray-200 px-3 py-2 text-left text-gray-900 dark:border-gray-700 dark:text-gray-100}
+.feed-card strong,.feed-card small {display:block}
+.feed-card small {@apply text-gray-600 dark:text-gray-400}
+.feed-card[aria-pressed=true] {@apply border-primary-500 bg-primary-50 dark:border-primary-500 dark:bg-primary-900/20}
 .dark .outlook-panel {background:#172733;color:#e9f4fa;border-color:#435966}
 .outlook-panel header {display:flex;align-items:center;justify-content:space-between;padding:9px 16px;border-bottom:1px solid #8898a155}
 .outlook-panel header button {font-size:23px;width:36px}
@@ -117,8 +125,8 @@ html, body, #root {height:100%; margin:0; overflow:hidden}
 .outlook-panel li b,.area-pin {display:grid;place-items:center;background:#065b58;color:#fff;border:2px solid white;border-radius:50%;font-weight:700}
 .outlook-panel li b {min-width:26px;height:26px}
 .outlook-panel small {display:block}
-.area-pin {width:32px;height:32px;box-shadow:0 1px 7px #081b27aa;cursor:pointer}
-.area-pin[aria-pressed=true] {background:#982d13;outline:4px solid #ffd275;z-index:1}
+.area-pin {z-index:2;width:32px;height:32px;box-shadow:0 1px 7px #081b27aa;cursor:pointer}
+.area-pin[aria-pressed=true] {background:#982d13;outline:4px solid #ffd275;z-index:3}
 @media(max-width:640px){.outlook-body{padding:8px 12px}}
 
 .sequence-card {margin:10px 0 16px;padding:12px;border:1px solid #648c9166;border-inline-start:4px solid #148780;border-radius:8px}

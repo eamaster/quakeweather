@@ -30,8 +30,9 @@ interface MapProps {
   isLoading:boolean;
   error:boolean;
   areas:ActivityArea[];
+  focusSite:ActivityArea|null;
   selectedArea:string|null;
-  onSelectArea:(id:string)=>void;
+  onSelectArea:(area:ActivityArea)=>void;
   onShowAftershock:(data:AftershockResponse|null)=>void;
 
   magnitudeRange: [number, number];
@@ -40,7 +41,7 @@ interface MapProps {
   onViewportChange?: (bbox: [number, number, number, number]) => void;
 }
 
-export default function Map({ jump, quakeData,isLoading,error,areas,selectedArea,onSelectArea,onShowAftershock, magnitudeRange, predictionData, aftershockData, onViewportChange }: MapProps) {
+export default function Map({ focusSite,jump, quakeData,isLoading,error,areas,selectedArea,onSelectArea,onShowAftershock, magnitudeRange, predictionData, aftershockData, onViewportChange }: MapProps) {
   const [mapUnavailable,setMapUnavailable]=useState(!MAPBOX_TOKEN);
   const [ready,setReady]=useState(false);
   const mapContainer = useRef<HTMLDivElement>(null);
@@ -59,11 +60,17 @@ export default function Map({ jump, quakeData,isLoading,error,areas,selectedArea
       button.textContent=String(index+1);
       button.setAttribute('aria-label',`Area ${index+1}, ${area.place || 'unnamed location'}`);
       button.setAttribute('aria-pressed',String(area.id===selectedArea));
-      button.onclick=e=>{e.stopPropagation();setSelectedQuake(null);onSelectArea(area.id);};
+      button.onclick=e=>{e.stopPropagation();setSelectedQuake(null);onSelectArea(area);};
       return new mapboxgl.Marker({element:button}).setLngLat([area.lon,area.lat]).addTo(current);
     });
     return ()=>markers.forEach(marker=>marker.remove());
   },[ready,areas,selectedArea,onSelectArea]);
+  useEffect(()=>{
+    if (!ready || !map.current || !focusSite) return;
+    setSelectedQuake(null);
+    map.current.easeTo({center:[focusSite.lon,focusSite.lat]});
+  },[ready,focusSite]);
+
   // Initialize map
   useEffect(() => {
     if (!mapContainer.current || map.current) return;
@@ -98,8 +105,11 @@ export default function Map({ jump, quakeData,isLoading,error,areas,selectedArea
     );
 
     map.current.once('load',()=>setReady(true));
+    const observer=new ResizeObserver(()=>map.current?.resize());
+    observer.observe(mapContainer.current);
     // Clean up on unmount
     return () => {
+      observer.disconnect();
       map.current?.remove();
       map.current = null;
     };

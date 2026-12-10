@@ -15,7 +15,7 @@ function bucket(lat:number,lon:number) {
     .map(v=>Math.floor(R_EARTH_KM*v/ACTIVITY_RADIUS_KM));
 }
 
-export function rankActivityAreas(features:QuakeFeature[],bbox:BBox,range:[number,number],now:number, includeForecastSites=false):ActivityArea[] {
+export function rankActivityAreas(features:QuakeFeature[],bbox:BBox,range:[number,number],now:number, includeForecastSites=false, preferredId?:string):ActivityArea[] {
   const buckets=new Map<string,Observation[]>();
   const seen=new Set<string>();
   const forecastSites=new Set<string>();
@@ -53,6 +53,11 @@ export function rankActivityAreas(features:QuakeFeature[],bbox:BBox,range:[numbe
   for (const peak of peaks) {
     if(areas.every(a=>haversineKm(a.lat,a.lon,peak.lat,peak.lon)>2*ACTIVITY_RADIUS_KM)) areas.push(peak);
     if(areas.length===MAX_AREAS) break;
+  }
+  const preferred=peaks.find(p=>p.id===preferredId);
+  if (preferred && !areas.some(a=>a.id===preferred.id)) {
+    const neighbor=areas.findIndex(a=>haversineKm(a.lat,a.lon,preferred.lat,preferred.lon)<=2*ACTIVITY_RADIUS_KM);
+    areas[neighbor<0 ? areas.length-1 : neighbor]=preferred;
   }
   return areas;
 }

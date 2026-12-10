@@ -12,7 +12,7 @@ import { PredictResponse, ExplainResponse } from '../types';
 
 interface PredictPanelProps {
   open:boolean; onOpen:(open:boolean)=>void; areas:ActivityArea[];
-  selectedArea:string|null; onSelectArea:(id:string)=>void;
+  selectedArea:string|null; onSelectArea:(area:ActivityArea)=>void;
   catalogStatus:'loading'|'ready'|'error'; site?:QuakeFeature; updated:number;
   onShowHeatmap: (data: PredictResponse | null) => void;
   quakes: QuakeFeature[];
@@ -73,8 +73,8 @@ export default function PredictPanel({open,onOpen,areas,selectedArea,onSelectAre
         {site && <SequenceForecast key={site.id} site={site}/>}
         <div role="status">{catalogStatus==='error' ? 'Monthly catalog unavailable. Check your connection.' : catalogStatus==='loading' ? 'Loading the monthly USGS catalog…' : !viewportBBox ? 'Waiting for the map…' : !areas.length ? 'No M4.5+ events in this view in the monthly catalog. Zoom out to see nearby sites.' : null}</div>
         {areas.length>0 && <h3>Sites in this view</h3>}
-        <ol>{areas.map((area,i)=><li key={area.id}><button aria-pressed={selectedArea===area.id} onClick={()=>onSelectArea(area.id)}>
-          <b>{i+1}</b><span><strong>{area.place || 'Unnamed catalog location'}</strong><small>{area.count} events within {ACTIVITY_RADIUS_KM} km · strongest M{area.strongest.toFixed(1)}</small>
+        <ol>{areas.map((area,i)=><li key={area.id}><button aria-pressed={selectedArea===area.id} onClick={()=>onSelectArea(area)}>
+          <b>{i+1}</b><span><strong>{area.place || 'Unnamed catalog location'}</strong><small>{area.count} {area.count===1?'event':'events'} within {ACTIVITY_RADIUS_KM} km · strongest M{area.strongest.toFixed(1)}</small>
           {selectedArea===area.id && <small>{area.lat.toFixed(2)}°, {area.lon.toFixed(2)}° · selected map point</small>}</span>
         </button></li>)}</ol>
         <details><summary>How areas are ranked</summary><p>Pins mark observed earthquake locations. Sites with a USGS aftershock product appear first. Other sites are ranked by nearby magnitude, age and distance. Overlapping sites share one pin. Only USGS forecast products supply sequence probabilities. The sidebar filters the observation layer separately.</p></details>
