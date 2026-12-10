@@ -1,6 +1,8 @@
 export interface Env {
   OPENWEATHER_API_KEY: string;
   MAPBOX_TOKEN: string;
+  AI?: Ai;
+  EXPLANATION_MODEL?: string;
   COHERE_API_KEY?: string;
   MODEL_URL?: string;
   ALLOWED_ORIGINS?: string;

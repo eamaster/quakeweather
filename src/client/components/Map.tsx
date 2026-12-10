@@ -150,7 +150,6 @@ export default function Map({ jump, quakeData,isLoading,error,areas,selectedArea
       const clusterId = features[0].properties?.cluster_id;
       const source = currentMap.getSource('earthquakes') as mapboxgl.GeoJSONSource;
       
-      console.log('Cluster clicked, expanding...', clusterId);
       
       source.getClusterExpansionZoom(clusterId, (err, zoom) => {
         if (err || !currentMap || zoom === undefined || zoom === null) return;

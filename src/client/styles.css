@@ -115,3 +115,9 @@
 .area-pin {width:32px;height:32px;box-shadow:0 1px 7px #081b27aa;cursor:pointer}
 .area-pin[aria-pressed=true] {background:#982d13;outline:4px solid #ffd275;z-index:1}
 @media(max-width:640px){.outlook-panel{bottom:75px;max-height:48%}.outlook-body{padding:8px 12px}}
+
+.sequence-card {margin:10px 0 16px;padding:12px;border:1px solid #648c9166;border-inline-start:4px solid #148780;border-radius:8px}
+.sequence-card table {width:100%;margin:8px 0;font-variant-numeric:tabular-nums}
+.sequence-card th,.sequence-card td {padding:4px;text-align:left;border-bottom:1px solid #899aa144}
+.sequence-card th:last-child,.sequence-card td:last-child {text-align:right}
+.sequence-card a,.sequence-card button {text-decoration:underline;text-underline-offset:3px}
