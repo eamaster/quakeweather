@@ -1,18 +1,11 @@
 import { QuakeCollection, QuakeFeature } from './types';
 import { CacheManager, cacheOptions } from './cache';
 
-const USGS_BASE = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary';
 const FDSN_BASE = 'https://earthquake.usgs.gov/fdsnws/event/1/query';
 
 import type {FeedType} from '../../shared/types';
 
-const FEED_URLS: Record<FeedType, string> = {
-  all_hour: `${USGS_BASE}/all_hour.geojson`,
-  all_day: `${USGS_BASE}/all_day.geojson`,
-  '2.5_day': `${USGS_BASE}/2.5_day.geojson`,
-  '4.5_week': `${USGS_BASE}/4.5_week.geojson`,
-  significant_month: `${USGS_BASE}/significant_month.geojson`,
-};
+import {summaryUrl} from '../../shared/outlook';
 
 export function calculateContextScore(feature: QuakeFeature, weather?: any): number {
   const mag = feature.properties.mag || 0;
@@ -34,7 +27,7 @@ export async function fetchQuakeFeed(
   feedType: FeedType = 'all_day',
   cache: CacheManager
 ): Promise<QuakeCollection> {
-  const url = FEED_URLS[feedType];
+  const url = summaryUrl(feedType);
   const cacheKey = `quakes:${feedType}`;
 
   // Check cache
