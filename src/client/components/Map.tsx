@@ -41,6 +41,7 @@ interface MapProps {
 }
 
 export default function Map({ jump, quakeData,isLoading,error,areas,selectedArea,onSelectArea,onShowAftershock, magnitudeRange, predictionData, aftershockData, onViewportChange }: MapProps) {
+  const [mapUnavailable,setMapUnavailable]=useState(!MAPBOX_TOKEN);
   const [ready,setReady]=useState(false);
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
@@ -73,12 +74,17 @@ export default function Map({ jump, quakeData,isLoading,error,areas,selectedArea
       return;
     }
 
-    map.current = new mapboxgl.Map({
-      container: mapContainer.current,
-      style: 'mapbox://styles/mapbox/streets-v12',
-      center: [20, 15],
-      zoom: 2,
-    });
+    try {
+      map.current = new mapboxgl.Map({
+        container: mapContainer.current,
+        style: 'mapbox://styles/mapbox/streets-v12',
+        center: [20, 15],
+        zoom: 2,
+      });
+    } catch {
+      setMapUnavailable(true);
+      return;
+    }
 
     map.current.addControl(new mapboxgl.NavigationControl(), 'top-right');
     map.current.addControl(
@@ -323,50 +329,14 @@ export default function Map({ jump, quakeData,isLoading,error,areas,selectedArea
   },[ready,predictionData,aftershockData]);
 
   // Show error if Mapbox token is missing
-  if (!MAPBOX_TOKEN) {
-    return (
-      <div className="relative w-full h-full flex items-center justify-center bg-gray-100 dark:bg-gray-900">
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 max-w-md mx-4">
-          <div className="flex items-start space-x-3">
-            <div className="flex-shrink-0">
-              <svg className="h-6 w-6 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-            </div>
-            <div className="flex-1">
-              <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-                Mapbox Token Not Configured
-              </h3>
-              <p className="text-sm text-gray-700 dark:text-gray-300 mb-4">
-                The map cannot load because the <code className="bg-gray-100 dark:bg-gray-700 px-1 rounded">VITE_MAPBOX_TOKEN</code> environment variable is not set.
-              </p>
-              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded p-3 mb-4">
-                <p className="text-xs text-blue-800 dark:text-blue-200 font-medium mb-2">To fix this:</p>
-                <div className="text-xs text-blue-700 dark:text-blue-300 space-y-3">
-                  <div>
-                    <p className="font-semibold mb-1">For local development:</p>
-                    <p>Create a <code className="bg-blue-100 dark:bg-blue-800 px-1 rounded">.env</code> file in the project root with:</p>
-                    <code className="bg-blue-100 dark:bg-blue-800 px-1 rounded block mt-1">VITE_MAPBOX_TOKEN=your_mapbox_token_here</code>
-                  </div>
-                  <div>
-                    <p className="font-semibold mb-1">For production (GitHub Pages):</p>
-                    <ol className="space-y-1 list-decimal list-inside ml-2">
-                      <li>Create a GitHub Actions secret named <code className="bg-blue-100 dark:bg-blue-800 px-1 rounded">VITE_MAPBOX_TOKEN</code> in your repository settings</li>
-                      <li>Ensure the GitHub Actions workflow sets <code className="bg-blue-100 dark:bg-blue-800 px-1 rounded">env.VITE_MAPBOX_TOKEN: {'${{ secrets.VITE_MAPBOX_TOKEN }}'}</code> for the build job</li>
-                      <li>Push a new commit to trigger a rebuild</li>
-                    </ol>
-                  </div>
-                </div>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Get your Mapbox token at: <a href="https://account.mapbox.com/access-tokens/" target="_blank" rel="noopener noreferrer" className="text-blue-600 dark:text-blue-400 hover:underline">account.mapbox.com</a>
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  useEffect(()=>{
+    if (mapUnavailable && jump?.id !== 'location') onViewportChange?.(REGIONS[jump?.id ?? 'global'].bbox);
+  },[mapUnavailable,jump,onViewportChange]);
+
+  if (mapUnavailable) return <div role="status" className="p-5 text-gray-800 dark:text-gray-100">
+    <h2 className="font-semibold">Interactive map unavailable</h2>
+    <p>Select a region and open Seismic outlook to explore earthquake locations and published forecasts.</p>
+  </div>;
 
   return (
     <div className="relative w-full h-full">
