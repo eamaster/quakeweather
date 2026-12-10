@@ -15,9 +15,10 @@ function bucket(lat:number,lon:number) {
     .map(v=>Math.floor(R_EARTH_KM*v/ACTIVITY_RADIUS_KM));
 }
 
-export function rankActivityAreas(features:QuakeFeature[],bbox:BBox,range:[number,number],now:number):ActivityArea[] {
+export function rankActivityAreas(features:QuakeFeature[],bbox:BBox,range:[number,number],now:number, includeForecastSites=false):ActivityArea[] {
   const buckets=new Map<string,Observation[]>();
   const seen=new Set<string>();
+  const forecastSites=new Set<string>();
   const candidates:Observation[]=[];
   for (const feature of features) {
     const [lon,lat]=feature.geometry.coordinates;
@@ -26,6 +27,7 @@ export function rankActivityAreas(features:QuakeFeature[],bbox:BBox,range:[numbe
         Math.abs(lat)>90 || Math.abs(lon)>180 || mag<range[0] || mag>range[1] || t>now ||
         now-t>DEFAULT_ETAS_PARAMS.timeWindowDays*DAY_MS || (feature.properties.type && feature.properties.type!=='earthquake')) continue;
     seen.add(feature.id);
+    if (includeForecastSites && feature.properties.types?.split(',').includes('oaf')) forecastSites.add(feature.id);
     const event={id:feature.id,t,lat,lon,mag,place};
     const key=bucket(lat,lon).join(',');
     if (!buckets.has(key)) buckets.set(key,[]);
@@ -41,12 +43,12 @@ export function rankActivityAreas(features:QuakeFeature[],bbox:BBox,range:[numbe
         if(haversineKm(event.lat,event.lon,other.lat,other.lon)<=ACTIVITY_RADIUS_KM) local.push(other);
       }
     }
-    if(local.length<2) continue;
+    if(!includeForecastSites && local.length<2) continue;
     peaks.push({id:event.id,lat:event.lat,lon:event.lon,place:event.place,count:local.length,
       strongest:local.reduce((m,e)=>Math.max(m,e.mag),-Infinity),
       score:etasIntensity(local,now,event.lat,event.lon,{radiusKm:ACTIVITY_RADIUS_KM})});
   }
-  peaks.sort((a,b)=>b.score-a.score || a.id.localeCompare(b.id));
+  peaks.sort((a,b)=>Number(forecastSites.has(b.id))-Number(forecastSites.has(a.id)) || b.score-a.score || a.id.localeCompare(b.id));
   const areas:ActivityArea[]=[];
   for (const peak of peaks) {
     if(areas.every(a=>haversineKm(a.lat,a.lon,peak.lat,peak.lon)>2*ACTIVITY_RADIUS_KM)) areas.push(peak);
