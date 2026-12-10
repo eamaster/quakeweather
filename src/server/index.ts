@@ -1,3 +1,4 @@
+import {MODEL_CAPABILITY} from '../shared/outlook';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { Env } from './lib/types';
@@ -35,7 +36,7 @@ app.get('/api/health', (c) => {
     status: 'ok',
     timestamp: new Date().toISOString(),
     version: '2.0.0',
-    features: ['quakes', 'weather', 'insights', 'predict', 'aftershock', 'explain'],
+    features: [MODEL_CAPABILITY, 'quakes', 'weather', 'insights', 'predict', 'aftershock', 'explain'],
   });
 });
 
