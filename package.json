@@ -1,6 +1,6 @@
 {
   "name": "quakeweather",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "type": "module",
   "private": true,
   "description": "Map-centric educational web app fusing USGS earthquakes with OpenWeather conditions",

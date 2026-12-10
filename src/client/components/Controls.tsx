@@ -47,12 +47,15 @@ export default function Controls({
             {Object.entries(REGIONS).map(([id,region])=><option key={id} value={id}>{region.name}</option>)}
           </select>
         </label>
-        <label className="block text-gray-900 dark:text-gray-100">Time window
-          <select className="block w-full rounded border p-2 bg-white dark:bg-gray-900" value={selectedFeed}
-            onChange={e=>{onFeedChange(e.target.value as FeedType);onClose?.();}}>
-            {FEED_OPTIONS.map(option=><option key={option.value} value={option.value}>{option.description}</option>)}
-          </select>
-        </label>
+        <fieldset>
+          <legend className="mb-2 font-semibold text-gray-700 dark:text-gray-200">Time window</legend>
+          <div className="grid gap-2">
+            {FEED_OPTIONS.map(option=><button key={option.value} type="button" aria-pressed={selectedFeed===option.value}
+              className="feed-card" onClick={()=>{onFeedChange(option.value);onClose?.();}}>
+              <strong>{option.label}</strong><small>{option.description}</small>
+            </button>)}
+          </div>
+        </fieldset>
 
         {/* Magnitude filter */}
         <div>

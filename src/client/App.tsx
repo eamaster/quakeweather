@@ -1,9 +1,9 @@
 import {OUTLOOK_FEED,summaryUrl} from '../shared/outlook';
 import {useQuery} from '@tanstack/react-query';
 import {apiFetch} from './utils/api';
-import {rankActivityAreas} from '../shared/activity';
+import {rankActivityAreas,type ActivityArea} from '../shared/activity';
 import type {RegionId} from '../shared/regions';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import Map from './components/Map';
 import Controls from './components/Controls';
 import PredictPanel from './components/PredictPanel';
@@ -17,7 +17,7 @@ function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [showMetrics, setShowMetrics] = useState(false);
   const [outlook,setOutlook]=useState(false);
-  const [selectedArea,setSelectedArea]=useState<string|null>(null);
+  const [selectedArea,setSelectedArea]=useState<ActivityArea|null>(null);
   const catalog=useQuery({queryKey:['quakes',selectedFeed],refetchInterval:60000,
     queryFn:({signal})=>apiFetch<QuakeCollection>('/api/quakes?feed='+selectedFeed,{signal})});
   const [jump,setJump] = useState<{id:RegionId|"location"} | null>(null);
@@ -33,11 +33,15 @@ function App() {
       if(!Array.isArray(data.features) || !Number.isFinite(data.metadata?.generated)) throw new Error('Invalid USGS catalog');
       return data;
     }});
+  const selectedId=selectedArea?.id;
   const areas=useMemo(()=>outlook && history.data && viewportBBox
-    ? rankActivityAreas(history.data.features,viewportBBox,[0,Infinity],history.data.metadata.generated,true) : [],
-    [outlook,history.data,viewportBBox]);
+    ? rankActivityAreas(history.data.features,viewportBBox,[0,Infinity],history.data.metadata.generated,true,selectedId) : [],
+    [outlook,history.data,viewportBBox,selectedId]);
 
-  const currentArea=areas.find(a=>a.id===selectedArea) ?? areas[0];
+  const selectSite=useCallback((area:ActivityArea)=>{
+    setSelectedArea({...area});
+  },[]);
+  const currentArea=areas.find(a=>a.id===selectedArea?.id) ?? areas[0];
 
   useEffect(() => {
     // Check system preference
@@ -142,17 +146,19 @@ function App() {
         />
 
         {/* Map */}
-        <div className="min-w-0 min-h-0 flex-1 relative">
-          <Map jump={jump} areas={areas} selectedArea={currentArea?.id ?? null} onSelectArea={setSelectedArea} quakeData={catalog.data} isLoading={catalog.isLoading} error={!!catalog.error} onShowAftershock={setAftershockData}
+        <div className="map-workspace min-w-0 min-h-0 flex-1 relative">
+          <div className="map-pane min-w-0 min-h-0 flex-1 relative">
+          <Map focusSite={selectedArea} jump={jump} areas={areas} selectedArea={currentArea?.id ?? null} onSelectArea={selectSite} quakeData={catalog.data} isLoading={catalog.isLoading} error={!!catalog.error} onShowAftershock={setAftershockData}
             magnitudeRange={magnitudeRange}
             predictionData={predictionData}
             aftershockData={aftershockData}
             onViewportChange={setViewportBBox}
           />
           
+          </div>
           {/* Predict Panel */}
           <PredictPanel 
-            open={outlook} onOpen={setOutlook} areas={areas} selectedArea={currentArea?.id ?? null} onSelectArea={setSelectedArea}
+            open={outlook} onOpen={setOutlook} areas={areas} selectedArea={currentArea?.id ?? null} onSelectArea={selectSite}
             catalogStatus={history.error ? 'error' : history.isLoading ? 'loading' : 'ready'}
             site={history.data?.features.find(f=>f.id===currentArea?.id)} updated={history.data?.metadata.generated ?? 0}
             onShowHeatmap={setPredictionData} quakes={catalog.data?.features ?? []}
