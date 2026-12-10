@@ -54,15 +54,16 @@ function App() {
   }, [isDark]);
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-gray-50 dark:bg-gray-900">
+    <div className="app-shell w-full flex flex-col overflow-hidden bg-gray-50 dark:bg-gray-900">
       {/* Header */}
-      <header className="bg-white dark:bg-gray-800 shadow-sm z-20">
-        <div className="max-w-full px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
+      <header className="shrink-0 bg-white dark:bg-gray-800 shadow-sm z-20">
+        <div className="max-w-full px-2 py-1 sm:px-4 sm:py-2">
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <div className="flex items-center gap-1 sm:gap-3">
               {/* Mobile menu button */}
               <button
-                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                onClick={() => {setOutlook(false); setIsSidebarOpen(!isSidebarOpen);}}
+                aria-controls="map-controls" aria-expanded={isSidebarOpen}
                 className="lg:hidden p-2 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
                 aria-label="Toggle sidebar"
               >
@@ -71,9 +72,9 @@ function App() {
                 </svg>
               </button>
               
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center sm:space-x-2">
                 <svg
-                  className="w-8 h-8 text-primary-600 dark:text-primary-400"
+                  className="hidden sm:block w-8 h-8 text-primary-600 dark:text-primary-400"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -85,7 +86,7 @@ function App() {
                     d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">
+                <h1 className="text-base sm:text-2xl font-bold text-gray-900 dark:text-white">
                   QuakeWeather
                 </h1>
               </div>
@@ -93,6 +94,9 @@ function App() {
                 Educational Tool
               </span>
             </div>
+            <div className="flex items-center gap-1">
+              <button className="outlook-toggle" aria-controls="seismic-outlook" aria-expanded={outlook}
+                onClick={()=>{setIsSidebarOpen(false); setOutlook(!outlook);}}>Seismic outlook</button>
             <button
               onClick={() => setIsDark(!isDark)}
               className="p-2 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
@@ -112,16 +116,17 @@ function App() {
                 </svg>
               )}
             </button>
+            </div>
           </div>
         </div>
       </header>
 
       {/* Main content */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="min-h-0 flex-1 flex overflow-hidden relative">
         {/* Mobile overlay */}
         {isSidebarOpen && (
           <div 
-            className="lg:hidden fixed inset-0 bg-black bg-opacity-50 z-30"
+            className="lg:hidden absolute inset-0 bg-black bg-opacity-50 z-30"
             onClick={() => setIsSidebarOpen(false)}
           />
         )}
@@ -137,7 +142,7 @@ function App() {
         />
 
         {/* Map */}
-        <div className="flex-1 relative">
+        <div className="min-w-0 min-h-0 flex-1 relative">
           <Map jump={jump} areas={areas} selectedArea={currentArea?.id ?? null} onSelectArea={setSelectedArea} quakeData={catalog.data} isLoading={catalog.isLoading} error={!!catalog.error} onShowAftershock={setAftershockData}
             magnitudeRange={magnitudeRange}
             predictionData={predictionData}
