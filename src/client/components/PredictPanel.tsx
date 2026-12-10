@@ -1,6 +1,6 @@
 import {type ActivityArea, ACTIVITY_RADIUS_KM} from '../../shared/activity';
-import type {FeedType} from '../types';
-import {FEED_LABELS} from './Controls';
+import {MODEL_CAPABILITY} from '../../shared/outlook';
+import SequenceForecast from './SequenceForecast';
 import {REGIONS} from '../../shared/regions';
 import {computeGridDimensions,selectFittedCellDeg,ALLOWED_CELL_DEGS,MAX_GRID_CELLS} from '../../shared/grid';
 import {groundExplanation} from '../../shared/grounding';
@@ -13,14 +13,14 @@ import { PredictResponse, ExplainResponse } from '../types';
 interface PredictPanelProps {
   open:boolean; onOpen:(open:boolean)=>void; areas:ActivityArea[];
   selectedArea:string|null; onSelectArea:(id:string)=>void;
-  catalogStatus:'loading'|'ready'|'error'; feed:FeedType; updated:number;
+  catalogStatus:'loading'|'ready'|'error'; site?:QuakeFeature; updated:number;
   onShowHeatmap: (data: PredictResponse | null) => void;
   quakes: QuakeFeature[];
   onShowMetrics: () => void;
   viewportBBox?: [number, number, number, number] | null;
 }
 
-export default function PredictPanel({open,onOpen,areas,selectedArea,onSelectArea,catalogStatus,feed,updated,onShowHeatmap, quakes, onShowMetrics, viewportBBox }: PredictPanelProps) {
+export default function PredictPanel({open,onOpen,areas,selectedArea,onSelectArea,catalogStatus,site,updated,onShowHeatmap, quakes, onShowMetrics, viewportBBox }: PredictPanelProps) {
 
 
   const [isEnabled, setIsEnabled] = useState(false);
@@ -35,9 +35,12 @@ export default function PredictPanel({open,onOpen,areas,selectedArea,onSelectAre
   const dims = computeGridDimensions(bbox,cellDeg);
   const overLimit = dims.totalCells > MAX_GRID_CELLS;
   const params = new URLSearchParams({bbox:bbox.join(','),cellDeg:String(cellDeg),horizon:String(horizon),M0:String(M0)});
-  const active = open && isEnabled && !!viewportBBox && !overLimit;
+  const health=useQuery({queryKey:['model-capabilities'],enabled:open && isEnabled,staleTime:300000,retry:false,
+    queryFn:({signal})=>apiFetch<{features?:string[]}>('/api/health',{signal})});
+  const compatible=health.data?.features?.includes(MODEL_CAPABILITY) === true;
+  const active = compatible && open && isEnabled && !!viewportBBox && !overLimit;
   const {data:predictData,isLoading:predictLoading,error:predictError} = useQuery({
-    queryKey:['predict',params.toString()],enabled:active,staleTime:300000,refetchInterval:900000,
+    queryKey:['predict',params.toString()],enabled:active,retry:false,staleTime:300000,refetchInterval:900000,
     queryFn:async({signal})=>{
       const data=await apiFetch<PredictResponse>('/api/predict?'+params,{signal});
       if(!data.model_region || !data.model_source || !Array.isArray(data.cells)) throw new Error('The deployed model API needs an update. Catalog areas are still available.');
@@ -68,18 +71,20 @@ export default function PredictPanel({open,onOpen,areas,selectedArea,onSelectAre
     {open && <section id="seismic-outlook" aria-label="Seismic outlook" className="outlook-panel">
       <header><h2>Seismic outlook</h2><button aria-label="Close seismic outlook" onClick={()=>onOpen(false)}>×</button></header>
       <div className="outlook-body">
-        <h3>Recent activity clusters</h3>
-        <p>Numbered map points mark areas with nearby earthquakes. Their order reflects recent seismic activity. Future epicenters are unknown.</p>
-        <p className="outlook-meta">USGS · {FEED_LABELS[feed]}{updated>0 && ' · Updated '+new Date(updated).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</p>
-        <div aria-live="polite">{catalogStatus==='error' ? 'Earthquake feed unavailable.' : catalogStatus==='loading' ? 'Loading earthquake feed…' : !viewportBBox ? 'Waiting for the map viewport…' : !areas.length ? 'No clusters match this view. Try a wider region or a longer feed.' : null}</div>
+        <h3>Aftershock outlook</h3>
+        <p className="outlook-meta">USGS · M4.5+ · past 30 days{updated>0 && ' · '+new Date(updated).toLocaleDateString()}</p>
+        {site && <SequenceForecast key={site.id} site={site}/>}
+        <div role="status">{catalogStatus==='error' ? 'Monthly catalog unavailable. Check your connection.' : catalogStatus==='loading' ? 'Loading the monthly USGS catalog…' : !viewportBBox ? 'Waiting for the map…' : !areas.length ? 'No M4.5+ events in this view in the monthly catalog. Zoom out to see nearby sites.' : null}</div>
+        {areas.length>0 && <h3>Sites in this view</h3>}
         <ol>{areas.map((area,i)=><li key={area.id}><button aria-pressed={selectedArea===area.id} onClick={()=>onSelectArea(area.id)}>
           <b>{i+1}</b><span><strong>{area.place || 'Unnamed catalog location'}</strong><small>{area.count} events within {ACTIVITY_RADIUS_KM} km · strongest M{area.strongest.toFixed(1)}</small>
           {selectedArea===area.id && <small>{area.lat.toFixed(2)}°, {area.lon.toFixed(2)}° · selected map point</small>}</span>
         </button></li>)}</ol>
-        <details><summary>How areas are ranked</summary><p>The ETAS-style score weights earthquake magnitude, age and distance. Each area needs two distinct events. Ranks depend on your feed, magnitude filter and map view. They are relative scores, not calibrated probabilities.</p></details>
+        <details><summary>How areas are ranked</summary><p>Pins mark observed earthquake locations. Sites with a USGS aftershock product appear first. Other sites are ranked by nearby magnitude, age and distance. Overlapping sites share one pin. Only USGS forecast products supply sequence probabilities. The sidebar filters the observation layer separately.</p></details>
         <details><summary>Experimental model heatmap</summary>
         <label><input type="checkbox" checked={isEnabled} onChange={handleToggle}/> Show model overlay</label>
-        {isEnabled && <>
+        {isEnabled && !compatible && <p role="status">{health.isLoading ? 'Checking model availability…' : 'Model overlay unavailable on this Worker. The USGS outlook is available above.'}</p>}
+        {isEnabled && compatible && <>
           <label>Horizon (days) <select value={horizon} onChange={e=>setHorizon(+e.target.value)}>{Array.from({length:7},(_,i)=><option key={i}>{i+1}</option>)}</select></label>
           <label>Recent-event magnitude filter <select value={M0} onChange={e=>setM0(+e.target.value)}>{[3,3.5,4,4.5,5,5.5].map(m=><option key={m}>{m}</option>)}</select></label>
           <label>Preferred grid <select value={gridSize} onChange={e=>setGridSize(+e.target.value)}>{ALLOWED_CELL_DEGS.map(d=><option key={d} value={d}>{d}°</option>)}</select></label>
