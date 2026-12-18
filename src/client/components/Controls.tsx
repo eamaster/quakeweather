@@ -1,5 +1,6 @@
 import {REGIONS,type RegionId} from '../../shared/regions';
 import { FeedType } from '../types';
+import ProjectSupport from './ProjectSupport';
 
 interface ControlsProps {
   onJump: (id:RegionId|"location")=>void;
@@ -35,12 +36,12 @@ export default function Controls({
 }: ControlsProps) {
   return (
     <aside id="map-controls" className={`
-      w-80 max-w-full shrink-0 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 overflow-y-auto custom-scrollbar
-      lg:relative lg:block lg:z-auto
-      absolute inset-y-0 left-0 z-40 overscroll-contain
-      ${isOpen ? 'block' : 'hidden'}
+      w-80 max-w-full shrink-0 bg-white dark:bg-gray-800 border-e border-gray-200 dark:border-gray-700
+      flex-col lg:relative lg:flex lg:z-auto
+      absolute inset-y-0 start-0 z-40 overflow-y-auto overscroll-contain
+      ${isOpen ? 'flex' : 'hidden'}
     `}>
-      <div className="p-4 space-y-4">
+      <div className="map-filters flex-1 min-h-24 overflow-y-auto overscroll-contain custom-scrollbar p-4 space-y-4">
         <label className="block text-gray-900 dark:text-gray-100">Quick-jump region
           <select className="block w-full rounded border p-2 bg-white dark:bg-gray-900" value="" onChange={e=>{onJump(e.target.value as RegionId|"location");onClose?.();}}>
             <option value="" disabled>Choose a location</option><option value="location">My Location</option>
@@ -122,18 +123,11 @@ export default function Controls({
           </div>
         </div>
 
-        {/* Data attribution */}
-        <div className="pt-4 border-t border-gray-200 dark:border-gray-700">
-          <h3 className="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2">
-            Data Sources
-          </h3>
-          <ul className="text-xs text-gray-500 dark:text-gray-400 space-y-1">
-            <li>• Earthquake data: USGS</li>
-            <li>• Weather data: OpenWeather</li>
-            <li>• Maps: Mapbox</li>
-          </ul>
-        </div>
+        <p className="text-xs text-gray-600 dark:text-gray-400">
+          Data from USGS · OpenWeather · Mapbox
+        </p>
       </div>
+      <ProjectSupport />
     </aside>
   );
 }

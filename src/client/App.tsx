@@ -91,7 +91,7 @@ function App() {
                   />
                 </svg>
                 <h1 className="text-base sm:text-2xl font-bold text-gray-900 dark:text-white">
-                  QuakeWeather
+                  Quake<wbr />Weather
                 </h1>
               </div>
               <span className="hidden sm:inline-block px-2 py-1 text-xs font-medium bg-primary-100 dark:bg-primary-900 text-primary-800 dark:text-primary-200 rounded-full">

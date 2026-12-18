@@ -134,3 +134,53 @@ html, body, #root {height:100%; margin:0; overflow:hidden}
 .sequence-card th,.sequence-card td {padding:4px;text-align:left;border-bottom:1px solid #899aa144}
 .sequence-card th:last-child,.sequence-card td:last-child {text-align:right}
 .sequence-card a,.sequence-card button {text-decoration:underline;text-underline-offset:3px}
+
+/* Let the whole drawer scroll when enlarged text leaves too little space for two regions. */
+#map-controls {container: filters / size}
+@container filters (height < 16em) {
+  .map-filters {flex: none; overflow: visible}
+}
+@container filters (height < 36em) {
+  .map-filters {@apply py-2 space-y-2}
+  .map-filters fieldset > div {@apply gap-1}
+  .feed-card {@apply py-1 leading-tight}
+}
+
+.project-support, .support-dialog {
+  @apply bg-white text-gray-700 dark:bg-gray-800 dark:text-gray-200 text-sm;
+  overflow-wrap: anywhere;
+}
+.support-action {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 font-semibold border motion-safe:transition-colors;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+.support-action:focus-visible {@apply outline outline-2 outline-offset-2 outline-primary-700 dark:outline-primary-300}
+.support-heart {@apply border-primary-600 bg-primary-50 text-primary-800 dark:bg-primary-900/30 dark:text-primary-200 dark:border-primary-400}
+.support-star {@apply border-amber-600 bg-amber-50 text-amber-900 dark:border-amber-400 dark:bg-amber-900/20 dark:text-amber-200}
+.support-heart:hover {@apply bg-primary-100 dark:bg-primary-900}
+.support-heart:active {@apply bg-primary-200 dark:bg-primary-800}
+.support-star:hover {@apply bg-amber-100 dark:bg-amber-900/60}
+.support-star:active {@apply bg-amber-200 dark:bg-amber-900}
+.support-dismiss {@apply border-transparent hover:bg-gray-100 active:bg-gray-200 dark:hover:bg-gray-700 dark:active:bg-gray-600}
+.support-action[aria-disabled=true] {@apply cursor-not-allowed bg-gray-100 border-gray-400 text-gray-600 dark:bg-gray-800 dark:text-gray-300}
+.project-support > div .support-action {flex: 1 1 auto}
+body:has(.support-dialog[open]) .project-support {visibility: hidden}
+.support-dialog {
+  @apply m-auto w-full rounded-xl shadow-xl overscroll-contain overflow-y-auto px-4 py-2 sm:px-6 sm:py-4;
+  container-type: inline-size;
+  max-inline-size: min(27rem, 100% - 1.5rem);
+  max-block-size: calc(100% - 1.5rem);
+  max-block-size: calc(100dvh - 1.5rem);
+}
+@container (width < 15rem) {
+  .support-dialog header {@apply flex-col-reverse items-start}
+  .support-dialog header button {@apply self-end}
+  .support-dialog h2 {@apply text-base}
+  .support-option .support-action {@apply flex-col px-1}
+  .support-option svg:last-child {display: none}
+}
+.support-dialog::backdrop {@apply bg-gray-950/65}
+.support-option {@apply mt-3 border-t border-gray-200 dark:border-gray-600 pt-3 space-y-2}
+.support-option .support-action {@apply w-full}
+.support-option .support-heart:not([aria-disabled=true]) {@apply bg-primary-700 text-white border-primary-700 hover:bg-primary-800 active:bg-primary-900}

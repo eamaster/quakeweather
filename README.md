@@ -150,6 +150,8 @@ The map starts with a world overview. Auto-Fit selects the finest available cell
 
 Use `npm run train:model -- --preset=japan --output-dir=./artifacts/japan` to generate separate artifacts for Japan. Available training presets are listed in `tools/backtest/config.ts`. Training across a large fine grid requires offline compute. To run verification locally, use `npm run test:etas`, `npm run type-check`, and `npm run build`.
 
+The test suite checks the support links against the README and GitHub funding file. To check the built interface, set `CHROMIUM_PATH` to a local Chromium executable or run `npx playwright-core install chromium` once, then run `npm run test:support:browser`. The tests intercept external navigation.
+
 ## API Endpoints
 
 ### `GET /api/quakes`
@@ -407,6 +409,13 @@ This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) 
 ---
 
 ## Support
+
+### Support this project
+
+Help keep QuakeWeather’s earthquake maps and weather information accessible to everyone.
+
+- ⭐ [Star on GitHub](https://github.com/eamaster/quakeweather) to help others discover QuakeWeather.
+- ❤️ [Support this project](https://nowpayments.io/donation/hesam_innovation) with an optional contribution to Dreamwebapp through NOWPayments.
 
 ### 📚 Documentation
 
